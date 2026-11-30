@@ -118,7 +118,6 @@ function _gate_control_definitions(gate)
 end
 
 function _merge_local_name(name,used,owner)
-    name in used || return name
     candidate = Symbol(owner,"_",name)
     index = 2
     while candidate in used
@@ -134,7 +133,8 @@ end
 Merge two compatible working `QuantumGate`s into a new ordinary `QuantumGate`.
 Controls start together, retain their original pulses, and use the longer gate's
 duration. Physical control targets must be disjoint, except structurally identical
-pulse definitions coalesce. Local control/term name collisions are renamed.
+pulse definitions coalesce. Local control and term names are prefixed with their
+source gate name; numeric suffixes resolve any remaining collisions.
 Identical physical added terms count once; the shared static model is retained once.
 
 No model is built or propagated. The result has no calibration result and can be

@@ -111,9 +111,9 @@ H = make_hamiltonian(idle_model, gate_1 + gate_2)
 which `make_hamiltonian` compiles using the existing cached idle model. The usual
 cached-basis and operator-product compatibility checks apply.
 
-The idle Hamiltonian is included once. Controls and drive terms are combined
-with automatic internal names, so both source gates may use local names such as
-`:drive` and `:charge_drive` when they target different physical symbolic
+The idle Hamiltonian is included once. Control and added-term names from both
+source gates are prefixed with their source gate names, so both may use local
+names such as `:drive` and `:charge_drive` when they target different physical symbolic
 coefficients. Identical pulses on the same coefficient are included once;
 conflicting pulses on that coefficient raise an error naming the source gates.
 
