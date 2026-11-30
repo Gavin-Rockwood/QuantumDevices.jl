@@ -13,6 +13,7 @@ import Symbolics
 # Shared helpers require the imports above and perform no work until called.
 include("fixtures/models.jl")
 include("fixtures/generator_records.jl")
+include("fixtures/device_bundles.jl")
 
 @testset "QuantumDevices" begin
     # Pulse definitions and physical parameter paths.
@@ -54,6 +55,7 @@ include("fixtures/generator_records.jl")
     include("gates/recipes/parameter_reconciliation.jl")
     include("gates/recipes/model_reuse.jl")
     include("gates/recipes/runtime.jl")
+    include("gates/composition.jl")
     include("gates/evolution/evolution.jl")
     include("gates/evolution/vacuum.jl")
     include("gates/calibration/calibration.jl")
@@ -83,6 +85,8 @@ include("fixtures/generator_records.jl")
     include("io/values.jl")
     include("io/sources.jl")
     include("io/safety.jl")
+    include("io/transactions.jl")
+    include("io/objects.jl")
     include("utils/floquet.jl")
     include("utils/spectral_tools.jl")
 end

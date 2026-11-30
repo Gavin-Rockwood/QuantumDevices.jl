@@ -21,3 +21,8 @@ end
 Sech(x;duration=nothing,kwargs...)=Sech(;duration,width=x,kwargs...)
 _physical_parameters(s::Sech,d)=(width=s.width*d,center=s.center*d,)
 _shape_from_physical(::Sech,p,d)=Sech(;duration=d,width=p.width,center=p.center).shape
+
+function _shape_value(shape::Sech, t)
+    center = shape.center === nothing ? 1/2 : shape.center
+    return inv(cosh((t-center)/shape.width))
+end

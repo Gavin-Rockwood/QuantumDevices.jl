@@ -38,7 +38,7 @@ is naturally diagonal. Builds still eagerly supply spectra and labels.
 
 ## Model properties
 
-`model.parameters` is an immutable resolved parameter snapshot; `model.operators`
+`model.parameters` is a flat full-name-to-value read snapshot; `model.operators`
 holds projected numerical operators, and `model.hamiltonian` is symbolic.
 `model.H` is the numerical reference, `model.states` the labeled eigenvectors and
 `model.spectrum` their energies in frequency units.
@@ -65,7 +65,7 @@ Change physical inputs through a new build or an editable draft of a captured re
 
 ```@example models
 updated = build(qdevice, recipe; parameters=Dict(q.variables["ν"]=>1.1))
-@assert model.parameters[q.variables["ν"]] == 1.0
+@assert model.parameters[string(q.variables["ν"])] == 1.0
 @assert updated.parameters[q.variables["ν"]] == 1.1
 updated.spectrum
 ```

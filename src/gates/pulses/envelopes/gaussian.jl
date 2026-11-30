@@ -20,3 +20,5 @@ function Gaussian(x;duration=nothing,kwargs...)
 end
 _physical_parameters(s::Gaussian,d)=(sigma=s.sigma*d,)
 _shape_from_physical(::Gaussian,p,d)=Gaussian(;duration=d,sigma=p.sigma).shape
+
+_shape_value(s::Gaussian,u)=exp(-(u-0.5)^2/(2s.sigma^2))

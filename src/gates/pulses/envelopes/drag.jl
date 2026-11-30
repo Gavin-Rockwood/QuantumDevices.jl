@@ -19,3 +19,8 @@ end
 DRAG(x;duration=nothing,kwargs...)=DRAG(;duration,sigma=x,kwargs...)
 _physical_parameters(s::DRAG,d)=(sigma=s.sigma*d,beta=s.beta*d,)
 _shape_from_physical(::DRAG,p,d)=DRAG(;duration=d,sigma=p.sigma,beta=p.beta).shape
+
+_shape_value(shape::DRAG, t) = complex(
+    _zero_gaussian(shape.sigma, t, 1),
+    shape.beta*_zero_gaussian_derivative(shape.sigma, t, 1),
+)

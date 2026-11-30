@@ -11,7 +11,7 @@ Values must be finite concrete numbers.
 ```julia
 recipe = Recipe(device,[q]; parameters=Dict(q.variables["EC"]=>0.26))
 model = build(device,recipe; parameters=Dict(q.variables["EC"]=>0.27))
-@assert model.parameters[q.variables["EC"]] == 0.27
+@assert model.parameters[string(q.variables["EC"])] == 0.27
 ```
 
 Build overrides take precedence over downstream recipe overrides, which take
@@ -32,7 +32,7 @@ and local interactions. `draft(saved)` returns an independent editable tree:
 
 ```julia
 trial = draft(saved)
-trial.parameters[q.variables["EC"]] = 0.28
+trial.overrides[q.variables["EC"]] = 0.28
 candidate = build(device,trial)
 ```
 
@@ -61,6 +61,20 @@ and rebuilds immutable structures; unchanged branches may remain shared. Use
 `calibration_parameters` for selectable finite real optimization values, returned
 as a flat path-to-`(path, value)` discovery map. Physical
 Symbolics parameter maps are separate from this structural pulse-path interface.
+
+## Inspecting recipe and model inputs
+
+`recipe.parameters` and `model.parameters` are independent, flat read snapshots
+indexed by full symbolic names. For example, `idle_recipe.parameters["EJmax_q2"]`
+returns the effective input value. Unassigned recipe inputs return `missing`;
+built model inputs contain their resolved numerical values. Conflicting values
+within a recipe raise an error. Both `.variables` maps use those same names and
+return the corresponding symbolic variables.
+
+Edit `recipe.overrides[variable]` to assign an explicit input on a draft.
+`model.resolved_parameters` and `model.recipe.resolved_parameters` expose the
+immutable, symbol-keyed scalar build values. Component idle values are captured
+with recipe inputs, so later component edits do not change an existing recipe.
 
 ## Inspecting device inputs
 

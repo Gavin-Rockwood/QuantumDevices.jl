@@ -20,3 +20,15 @@ end
 GaussianSquare(x;duration=nothing,kwargs...)=GaussianSquare(;duration,sigma=x,kwargs...)
 _physical_parameters(s::GaussianSquare,d)=(sigma=s.sigma*d,ramp_time=s.ramp_time*d,)
 _shape_from_physical(::GaussianSquare,p,d)=GaussianSquare(;duration=d,sigma=p.sigma,ramp_time=p.ramp_time).shape
+
+_shape_tstops(s::GaussianSquare)=iszero(s.ramp_time) ? () : (s.ramp_time,1-s.ramp_time)
+
+function _shape_value(shape::GaussianSquare, t)
+    r = shape.ramp_time
+    iszero(r) && return one(float(t))
+    r <= t <= 1-r && return one(float(t))
+    distance = min(t, 1-t)
+    distance >= r && return one(float(t))
+    # Left half of a centered, baseline-subtracted Gaussian lobe.
+    return _zero_gaussian(shape.sigma, distance, 2r)
+end

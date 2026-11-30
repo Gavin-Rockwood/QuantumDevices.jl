@@ -1,16 +1,17 @@
-# Saving and loading complete devices
+# Saving and loading objects
 
-`save_device` writes a shareable directory with a `device.yaml` manifest, a
+`save` writes a shareable directory with a manifest, a
 content-deduplicated recipe DAG, gate records, and primitive numerical payloads.
-`load_device` eagerly restores the registered device without building models,
+`load` eagerly restores the saved root object; `load_device` requires a device.
+Loading does not build models,
 calibrating gates, or evolving states. Captured calibration models are saved for
 replay; an ordinary model or evolution is included only when explicitly attached.
 
 ```julia
 add_gate!(device, (:CZ, :small_model), gate)
 attach_artifact!(gate, :population_trace, evolution)
-save_device("devices/my_device", device)
-restored = load_device("devices/my_device")
+folder = save(device; path="devices") # writes devices/<device.name>/
+restored = load_device(folder)
 gate = get_gate(restored, (:CZ, :small_model))
 # Explicit work after loading:
 # evolve(gate.calibration)
@@ -24,10 +25,21 @@ calibration. Moves do no filesystem IO. Working recipes and historical snapshots
 remain independent after loading even when their definitions share a saved recipe
 node. Definition reuse does not cache numerical builds or merge tensor inputs.
 
-Use `overwrite=true` to replace an existing directory. Saving preflights supported
-records, writes a sibling staging directory, then renames it into place, retaining
-the old destination for rollback until the replacement succeeds. Synchronize
-concurrent edits yourself; saving is not a lock on mutable device data.
+`save(device; path=pwd())` writes to `path/device.name/`, and `save(gate;
+path=pwd())` writes to `path/gate.name/`. Pulses, envelopes, pulse recipes and
+gate recipes require a name, for example `save(pulse; name="drive",
+path="exports")`. Every supported public object type has a `save` method;
+recursive records share the root bundle's pools and one transaction. Load any
+saved root object with `load(folder)`, or use `load_device(folder)` when a
+device is required. For an exact destination, the legacy
+`save_device(folder, device; ...)` uses the same writer. The file-oriented
+`save_pulse` and `load_pulse` APIs remain unchanged.
+
+Use `overwrite=true` to replace the destination object folder. Trailing slashes
+in paths are normalized safely. Saving stages and verifies a sibling directory
+before committing, retaining the old destination for rollback on ordinary
+exceptions. It does not guarantee crash durability or coordinate concurrent
+writers; synchronize concurrent edits yourself.
 
 ### Custom source and codecs
 
@@ -50,13 +62,15 @@ Supply its explicitly authored source with
 `code_sources=Dict("lab_controls" => "LabControls.jl")`. For relative helper
 includes use a descriptor with `root`, `entrypoint`, `module_name`, `files`, and
 `dependencies`; dependencies are package names, optionally `Name=exact.version`. Missing packages or mismatched explicit versions fail without installation. Only declared contained files are bundled. Load with
-`load_device(folder; allow_code=true)` to include the named module entrypoint in
+`load(folder; allow_code=true)` to include the named module entrypoint in
 `Main` and register its codecs automatically. This executes arbitrary Julia code
 in your process; it is not a sandbox. No packages are installed automatically.
 Identical registered module/source content is reused; conflicting content or an
 unknown existing `Main` module requires a fresh session or another module name.
-Loaded source bytes are retained so another save can re-bundle them after the
-original folder moves.
+All source descriptors and native checkpoint prerequisites are validated before
+source execution. Effects of user code on global or external state cannot be
+rolled back. Loaded source bytes are retained so another save can re-bundle them
+after the original folder moves.
 
 ### Portable results and optional native checkpoints
 
@@ -67,7 +81,7 @@ and continuation use those records and do not require the original optimizer.
 The summary is not an `OptimizationSolution`; unsupported backend-specific data
 is not silently converted into an objective or iteration count.
 
-`save_device(...; native_checkpoint=true)` also saves original native optimizer
+`save(...; native_checkpoint=true)` also saves original native optimizer
 objects. Loading these requires both `load_native=true` and `trusted_native=true`
 and matching Julia/package environment. Native deserialization is an independent
 trust decision from bundled source execution. Portable loading never opens that
@@ -80,11 +94,17 @@ format.
 The root `device.yaml` declares format/schema, registered gate paths and all
 internal files with digests. `definitions/device.yaml` holds physical context;
 `recipes/<content-id>.yaml` holds each distinct recipe node once;
-`gates/<id>.yaml` holds working recipes and historical snapshots via references;
+`gates/g<ID>/<gate.name>/gate.yaml` holds a gate record, with pulse fragments
+under the gate folder;
 `payloads/arrays.jld2` contains raw primitive numerical bytes in little-endian order. Custom source trees
 and optional native checkpoints occupy separate directories. IDs are local to a
-save and independent of display names. Registered names may reference one recipe
-node; embedded nodes do not pollute `device.recipes`.
+save and distinguish gates even when their names match. Gate aliases remain
+shared, and registered names may reference one recipe node; embedded nodes do
+not pollute `device.recipes`. Device child folders depend on shared root payloads,
+recipes and source files and are not standalone bundles. Use `save(gate; ...)`
+or `save(pulse; name=..., ...)` to make a standalone bundle. A standalone gate
+preserves its object and provenance, but references to an external owning-device
+recipe remain external; a calibration snapshot does not synthesize a live device.
 
 Unknown schemas, codecs, operations, corrupt files, path traversal, symlinks and
 unsupported metadata are rejected. Nothing is silently dropped or restored by
@@ -116,7 +136,7 @@ as `function(effective_dimension)`. Custom functions and closures need explicit
 IO codecs; arbitrary closures are not automatically portable, and captured
 external mutable state is not frozen.
 
-Schemas 1, 2, and 3 are upgraded from verified records without generating matrices.
+Schemas 1–5 remain readable. Schemas 1, 2, and 3 are upgraded from verified records without generating matrices.
 Legacy per-operator defaults are resolved in each saved physical context and
 materialized on recipes where needed. Shared recipe records under different
 contexts retain their own effective cutoffs. Legacy builtin kwargs, which those
@@ -127,7 +147,7 @@ factory to a one-argument function and resave with the older environment.
 Legacy standalone numerical model/evolution artifacts with implicit recipe cutoffs
 need their own captured physical context or an explicit cutoff; current device
 defaults cannot establish their historical basis.
-Loading does not rewrite the folder; saving writes schema 4 with new content IDs.
+Loading does not rewrite the folder; saving writes schema 6 with new content IDs.
 
 ## Recipe-owned inputs and migration reports
 
@@ -154,5 +174,5 @@ restored = load_device("devices/my_device"; migration_report=report)
 The optional report records dropped unused defaults and unavailable historical
 baselines. Without a report vector, loading emits one informational summary only
 when such notices exist. Loading never rewrites the folder; a subsequent save
-writes schema 4 and regenerates content IDs. Custom codecs and bundled-source
+writes schema 6 and regenerates content IDs. Custom codecs and bundled-source
 consent retain their existing requirements.

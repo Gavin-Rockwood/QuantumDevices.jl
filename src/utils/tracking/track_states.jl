@@ -24,10 +24,19 @@ saved_array(array, saved_count) = saved_count == 1 ? vec(array) : array
 Follow normalized kets with one-to-one assignment and phase alignment. The default
 `method=:quick` takes each reference's best still-available candidate in reference
 order, breaking ties by candidate order. `method=:global` maximizes total squared
-overlap across all references. Inputs share coordinates unless explicit
-QuantumObject transports map between consecutive bases; projected reference norm loss is retained. Auxiliary
-`other` histories follow the same assignments; optional finite real `energies`
-provide degeneracy diagnostics. Keys default to `(0,), (1,), ...`.
+overlap across all references. Normally inputs share coordinates: omit both
+transport keywords. Changing eigenvectors or their energy order is not a coordinate
+change. A fixed charge basis, including independently rebuilt leaves in that basis,
+needs no transport; reductions using parameter-dependent upstream eigenvectors may.
+Equal dimensions alone do not establish equal coordinates.
+For N samples, `transports` supplies N-1 QuantumObject linear maps from sample i
+coordinates into sample i+1 coordinates. Given orthonormal basis embeddings into a
+common physical basis, use `T = B_new' * B_old`. Changed retained subspaces project
+references; norm loss is retained without renormalization. These maps are coordinate
+conversions, not time propagators or state assignments. Callers supply the maps;
+NumericalModel does not retain a general global basis map or transport automatically.
+Auxiliary `other` histories follow the same assignments; optional finite real
+`energies` provide degeneracy diagnostics. Keys default to `(0,), (1,), ...`.
 
 An optional normalized `seed` supplies a separate step-zero reference collection.
 Only its `m` trajectories are followed through each candidate sample (which may

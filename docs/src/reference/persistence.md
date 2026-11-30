@@ -1,6 +1,8 @@
 # Persistence
 
 ```@docs
+save
+load
 save_device
 load_device
 save_pulse

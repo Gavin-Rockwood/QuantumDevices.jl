@@ -67,7 +67,7 @@ and metadata. Numerical values belong to the consuming recipe or build:
 
 ```julia
 add_interaction!(recipe,interaction)
-recipe.parameters[g] = 0.02
+recipe.overrides[g] = 0.02
 model = build(device,recipe)
 ```
 

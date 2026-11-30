@@ -18,7 +18,7 @@ q = add_component!(device,make_qubit(:q;frequency=0.0))
 recipe = Recipe(device,[q])
 A = Symbolics.variable(:drive_amplitude)
 gate_model = draft(recipe)
-gate_model.parameters[A] = 0.
+gate_model.overrides[A] = 0.
 drive = Interaction(:drive,A*gate_model.inputs.q.operators.x)
 pulse = Pulse(Constant(;duration=1.);amplitude=.25)
 definition = GateRecipe(gate_model;terms=[drive],controls=[Control(:drive,A,pulse)])
@@ -100,3 +100,24 @@ Continue with [gate recipes](gate_recipes.md) for physical flux/microwave terms,
 [calibration](calibration.md) for fitting controls, or the full
 [transmon–resonator](../tutorials/transmon_resonator_control.md) and
 [tunable-coupler](../tutorials/tunable_coupler_control.md) tutorials.
+
+## Merge simultaneous gates
+
+```julia
+H = make_hamiltonian(idle_model, gate_1 + gate_2)
+```
+
+`gate_1 + gate_2` merges two compatible gates into a new ordinary `QuantumGate`,
+which `make_hamiltonian` compiles using the existing cached idle model. The usual
+cached-basis and operator-product compatibility checks apply.
+
+The idle Hamiltonian is included once. Controls and drive terms are combined
+with automatic internal names, so both source gates may use local names such as
+`:drive` and `:charge_drive` when they target different physical symbolic
+coefficients. Identical pulses on the same coefficient are included once;
+conflicting pulses on that coefficient raise an error naming the source gates.
+
+The merged duration is the longer source duration. Pulses retain their original
+delays, offsets, carrier clocks and shapes. The result captures both definitions
+independently of later source edits, and supports the ordinary build, evolution,
+projection and fidelity APIs. This operation does not concatenate gates in time.

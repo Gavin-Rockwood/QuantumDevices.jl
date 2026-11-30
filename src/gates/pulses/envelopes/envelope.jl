@@ -62,3 +62,5 @@ end
 envelope_tstops(e::Envelope,d)=[_checked_time_mul(u,d) for u in _shape_tstops(e.shape)]
 _envelope_duration(e::Envelope)=getfield(e,:duration)
 _stretch_envelope(e::Envelope,d)=_raw_envelope(e.shape,d,e.rise,e.fall)
+
+_validate_shape(s)=nothing

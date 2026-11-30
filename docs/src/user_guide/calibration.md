@@ -20,7 +20,7 @@ q = add_component!(device,make_qubit(:q;frequency=0.))
 recipe = Recipe(device,[q])
 A = Symbolics.variable(:drive_amplitude)
 gate_model = draft(recipe)
-gate_model.parameters[A] = 0.
+gate_model.overrides[A] = 0.
 term = Interaction(:drive,A*gate_model.inputs.q.operators.x)
 trial = GateRecipe(gate_model;terms=[term],controls=[
     Control(:drive,A,Pulse(Constant(;duration=1.);amplitude=.20))])

@@ -52,3 +52,9 @@ supported. Each input may appear only once, including across its string and
 symbolic forms. With `auto_time_dependence=true`, dictionary entries are functions
 of time; with `false`, they are numerical values. Gate pulse-path selectors keep
 their existing meaning.
+
+`recipe.parameters`, `model.parameters`, and `model.recipe.parameters` return flat
+full-name-to-effective-value snapshots. Unresolved recipe inputs have value `missing`.
+Use `recipe.overrides` for editable symbolic assignments and
+`model.resolved_parameters` for immutable symbol-keyed build values.
+`device.parameters` retains its grouped value-and-location inventory.

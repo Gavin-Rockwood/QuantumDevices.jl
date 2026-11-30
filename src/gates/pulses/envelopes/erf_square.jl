@@ -20,3 +20,18 @@ end
 ErfSquare(x;duration=nothing,kwargs...)=ErfSquare(;duration,sigma=x,kwargs...)
 _physical_parameters(s::ErfSquare,d)=(sigma=s.sigma*d,ramp_time=s.ramp_time*d,)
 _shape_from_physical(::ErfSquare,p,d)=ErfSquare(;duration=d,sigma=p.sigma,ramp_time=p.ramp_time).shape
+
+_shape_tstops(s::ErfSquare)=iszero(s.ramp_time) ? () : (s.ramp_time,1-s.ramp_time)
+
+function _shape_value(shape::ErfSquare, t)
+    r = shape.ramp_time
+    iszero(r) && return one(float(t))
+    r <= t <= 1-r && return one(float(t))
+    distance = min(t, 1-t)
+    distance <= 0 && return zero(float(t))
+    distance >= r && return one(float(t))
+    h = r/(2sqrt(2)*shape.sigma)
+    denominator = erf(h)
+    iszero(denominator) && return distance/r
+    return (erf((distance-r/2)/(sqrt(2)*shape.sigma))+denominator)/(2denominator)
+end

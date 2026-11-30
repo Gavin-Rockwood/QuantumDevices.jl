@@ -84,34 +84,7 @@ function capture_derivative_settings(adtype, function_kwargs)
     return (;adtype=deepcopy(adtype), function_kwargs=captured)
 end
 
-"""
-    CalibrationProblem(prepared, names, target; states=nothing,
-                       objective=gate_infidelity, adtype=SciMLBase.NoAD(), function_kwargs=(;),
-                       evolution_settings=(;), lb=nothing, ub=nothing, kwargs...)
-
-Capture a starting gate and fixed reference projections. Direct names come from
-`calibration_parameters(prepared.recipe)`. Alternatively use `CalibrationProblem(prepared,target;
-variables=[Num=>initial,...],links=Dict(path=>expression,...))`: ordered coordinates
-and bounds are separate from the affected physical paths. Real numeric variables are supported;
-complex pulse values must be parameterized through real controls. `states` is an
-ordered label/ket vector, defaulting to the full retained basis. The default
-objective evolves all retained rows and projects only at measurement time, retaining
-all physical phases. No reference-Hamiltonian inverse is applied.
-A custom objective has contract `objective(target_matrix, projected_matrix)`.
-`evolution_settings` forwards to `evolve`, including `remove_vacuum=true` for a
-constant reference-vacuum energy origin (default false). This setting is captured
-for both candidate and accepted-result reevaluation, not passed to either solver.
-Solver `params` is reserved for trial pulse values; callbacks must not assume a
-public `integrator.p` layout.
-`adtype` and native `function_kwargs` (e.g. `grad`, `hess`, `cons`) construct the
-SciML OptimizationFunction. Remaining keywords construct OptimizationProblem.
-`solve` forwards the chosen backend and solve options unchanged, returning a CalibrationResult containing its
-untouched native solution. `solve(problem.problem, ...)` is the raw escape. AD configuration does not guarantee end-to-end AD support.
-The raw objective permits physically valid probes outside the optimization box;
-`calibrated_recipe` and acceptance still enforce bounds. No clipping is applied.
-Changing the reference recipe requires a fresh build/problem.
-"""
-# Rebase pulse definitions onto an existing endpoint without rebuilding its basis.
+"""Rebase pulse definitions onto an existing endpoint without rebuilding its basis."""
 function _calibration_model(prepared::PreparedGate, model::NumericalModel)
     definition = draft(model.recipe.definition)
     merge!(definition.overrides,model.resolved_parameters)
@@ -136,69 +109,130 @@ function _calibration_model(prepared::PreparedGate, model::NumericalModel)
     return PreparedGate(gate,model,extra,values,nothing)
 end
 
-function CalibrationProblem(prepared::PreparedGate,paths,target;variables=missing,links=missing,kwargs...)
-    variables === missing && links === missing || throw(ArgumentError("direct pulse paths cannot be combined with variables/links; use CalibrationProblem(prepared,target;variables,links)"))
-    return _calibration_problem(prepared,paths,target;symbolic=false,kwargs...)
+"""
+    CalibrationProblem(prepared, names, target; states=missing, model=nothing,
+                       objective=gate_infidelity, adtype=SciMLBase.NoAD(), function_kwargs=(;),
+                       evolution_settings=(;), lb=nothing, ub=nothing, kwargs...)
+    CalibrationProblem(prepared, target; variables, links, kwargs...)
+
+Capture a starting gate and fixed reference projections. Direct names come from
+`calibration_parameters(prepared.recipe)`. Alternatively use `CalibrationProblem(prepared,target;
+variables=[Num=>initial,...],links=Dict(path=>expression,...))`: ordered coordinates
+and bounds are separate from the affected physical paths. Real numeric variables are supported;
+complex pulse values must be parameterized through real controls. `states` is an
+ordered label/ket vector, defaulting to the full retained basis. The default
+objective evolves all retained rows and projects only at measurement time, retaining
+all physical phases. No reference-Hamiltonian inverse is applied.
+A custom objective has contract `objective(target_matrix, projected_matrix)`.
+`evolution_settings` forwards to `evolve`, including `remove_vacuum=true` for a
+constant reference-vacuum energy origin (default false). This setting is captured
+for both candidate and accepted-result reevaluation, not passed to either solver.
+Solver `params` is reserved for trial pulse values; callbacks must not assume a
+public `integrator.p` layout.
+`adtype` and native `function_kwargs` (e.g. `grad`, `hess`, `cons`) construct the
+SciML OptimizationFunction. Remaining keywords construct OptimizationProblem.
+`solve` forwards the chosen backend and solve options unchanged, returning a CalibrationResult containing its
+untouched native solution. `solve(problem.problem, ...)` is the raw escape. AD configuration does not guarantee end-to-end AD support.
+The raw objective permits physically valid probes outside the optimization box;
+`calibrated_recipe` and acceptance still enforce bounds. No clipping is applied.
+Changing the reference recipe requires a fresh build/problem.
+"""
+function CalibrationProblem(
+    prepared::PreparedGate, paths, target; variables = missing, links = missing, kwargs...,
+)
+    variables === missing && links === missing || throw(ArgumentError(
+        "direct pulse paths cannot be combined with variables/links; use CalibrationProblem(prepared,target;variables,links)"))
+    return _calibration_problem(prepared, paths, target; symbolic = false, kwargs...)
 end
 
-function CalibrationProblem(prepared::PreparedGate,target;variables=missing,links=missing,kwargs...)
-    variables !== missing && links !== missing || throw(ArgumentError("symbolic calibration requires both variables and links"))
-    return _calibration_problem(prepared,variables,target;symbolic=true,links,kwargs...)
+function CalibrationProblem(
+    prepared::PreparedGate, target; variables = missing, links = missing, kwargs...,
+)
+    variables !== missing && links !== missing ||
+        throw(ArgumentError("symbolic calibration requires both variables and links"))
+    return _calibration_problem(prepared, variables, target; symbolic = true, links, kwargs...)
 end
 
-function _calibration_problem(prepared::PreparedGate,selection,target;symbolic::Bool,links=nothing,
-    states=missing,model::Union{Nothing,NumericalModel}=nothing,
-    objective=gate_infidelity,adtype=SciMLBase.NoAD(),function_kwargs=(;),
-    evolution_settings=(;),lb=nothing,ub=nothing,kwargs...)
-    haskey(kwargs,:remove_idle) && throw(ArgumentError("unsupported keyword argument: remove_idle"))
-    haskey(kwargs,:remove_vacuum) && throw(ArgumentError("pass remove_vacuum in evolution_settings, not as an optimizer keyword"))
+function _calibration_problem(
+    prepared::PreparedGate,
+    selection,
+    target;
+    symbolic::Bool,
+    links = nothing,
+    states = missing,
+    model::Union{Nothing,NumericalModel} = nothing,
+    objective = gate_infidelity,
+    adtype = SciMLBase.NoAD(),
+    function_kwargs = (;),
+    evolution_settings = (;),
+    lb = nothing,
+    ub = nothing,
+    kwargs...,
+)
+    haskey(kwargs, :remove_idle) && throw(ArgumentError("unsupported keyword argument: remove_idle"))
+    haskey(kwargs, :remove_vacuum) && throw(ArgumentError(
+        "pass remove_vacuum in evolution_settings, not as an optimizer keyword"))
     if model !== nothing
-        states === missing && throw(ArgumentError("model replacement requires explicit states; coordinate kets cannot be transferred automatically"))
-        prepared = _calibration_model(prepared,model)
+        states === missing && throw(ArgumentError(
+            "model replacement requires explicit states; coordinate kets cannot be transferred automatically"))
+        prepared = _calibration_model(prepared, model)
     end
     states = states === missing ? nothing : states
     captured = deepcopy(prepared)
-    normalized = symbolic ? _symbolic_parameterization(captured,selection,links) : _direct_parameterization(captured.recipe,selection)
-    coordinates,paths,parameterization = normalized.coordinates,normalized.paths,normalized.parameterization
+
+    normalized = symbolic ? _symbolic_parameterization(captured, selection, links) :
+        _direct_parameterization(captured.recipe, selection)
+    coordinates, paths, parameterization = normalized.coordinates, normalized.paths, normalized.parameterization
     initial = Float64.(collect(normalized.initial_values))
-    lower = lb === nothing ? fill(-Inf,length(coordinates)) : Float64.(collect(lb))
-    upper = ub === nothing ? fill(Inf,length(coordinates)) : Float64.(collect(ub))
-    length(lower)==length(upper)==length(coordinates) || throw(DimensionMismatch("bounds must match selected parameters"))
-    all(i -> !isnan(lower[i]) && !isnan(upper[i]) && lower[i]<=initial[i]<=upper[i],eachindex(initial)) ||
+    lower = lb === nothing ? fill(-Inf, length(coordinates)) : Float64.(collect(lb))
+    upper = ub === nothing ? fill(Inf, length(coordinates)) : Float64.(collect(ub))
+    length(lower) == length(upper) == length(coordinates) ||
+        throw(DimensionMismatch("bounds must match selected parameters"))
+    all(i -> !isnan(lower[i]) && !isnan(upper[i]) && lower[i] <= initial[i] <= upper[i], eachindex(initial)) ||
         throw(ArgumentError("invalid bounds or initial value outside bounds"))
-    initial_recipe = _candidate_recipe(captured.recipe,coordinates,parameterization,initial)
-    captured = PreparedGate(initial_recipe,captured.model,captured.terms,captured.parameters,captured.context)
-    reference = _gate_reference(captured.model;parameters=captured.parameters)
-    selections,state_spec = _capture_calibration_states(reference,states)
+
+    initial_recipe = _candidate_recipe(captured.recipe, coordinates, parameterization, initial)
+    captured = PreparedGate(initial_recipe, captured.model, captured.terms, captured.parameters, captured.context)
+    reference = _gate_reference(captured.model; parameters = captured.parameters)
+    selections, state_spec = _capture_calibration_states(reference, states)
     T = _calibration_target(target)
-    size(T,1)==length(selections) || throw(DimensionMismatch("target does not match ordered states"))
-    settings = deepcopy(merge((;remove_vacuum=false), (;evolution_settings...)))
-    haskey(settings,:states) && throw(ArgumentError("pass states at CalibrationProblem construction, not inside evolution_settings"))
-    haskey(settings,:params) && throw(ArgumentError("calibration owns solver runtime params for pulse values; evolution_settings.params is unsupported"))
+    size(T, 1) == length(selections) || throw(DimensionMismatch("target does not match ordered states"))
+
+    settings = deepcopy(merge((; remove_vacuum = false), (; evolution_settings...)))
+    haskey(settings, :states) && throw(ArgumentError(
+        "pass states at CalibrationProblem construction, not inside evolution_settings"))
+    haskey(settings, :params) && throw(ArgumentError(
+        "calibration owns solver runtime params for pulse values; evolution_settings.params is unsupported"))
     settings.remove_vacuum isa Bool || throw(ArgumentError("evolution_settings.remove_vacuum must be a Bool"))
-    derivative_settings = capture_derivative_settings(adtype,function_kwargs)
-    rebuild_only=any(paths) do path
-        index,_,keys=_gate_control_path(captured.recipe.controls,path)
-        _rebuild_only_parameter(captured.recipe.controls[index].pulse,keys)
+    derivative_settings = capture_derivative_settings(adtype, function_kwargs)
+
+    rebuild_only = any(paths) do path
+        index, _, keys = _gate_control_path(captured.recipe.controls, path)
+        _rebuild_only_parameter(captured.recipe.controls[index].pulse, keys)
     end
-    parameterization=merge(parameterization,(runtime_mode=rebuild_only ? :rebuild_candidate : :scalar_parameters,))
-    updates=_compile_parameter_updates(coordinates,parameterization)
-    prepare_candidate = rebuild_only ? (values -> _prepare_rebuild_candidate(captured,updates(values))) : updates
-    evaluate = _calibration_evaluator(captured,reference,selections;paths=rebuild_only ? nothing : paths,settings...)
-    loss = function(values,_)
-        length(values)==length(coordinates) || throw(DimensionMismatch("wrong parameter count"))
+    parameterization = merge(parameterization,
+        (runtime_mode = rebuild_only ? :rebuild_candidate : :scalar_parameters,))
+    updates = _compile_parameter_updates(coordinates, parameterization)
+    prepare_candidate = rebuild_only ? (values -> _prepare_rebuild_candidate(captured, updates(values))) : updates
+    evaluate = _calibration_evaluator(captured, reference, selections;
+        paths = rebuild_only ? nothing : paths, settings...)
+    loss = function(values, _)
+        length(values) == length(coordinates) || throw(DimensionMismatch("wrong parameter count"))
         candidate = prepare_candidate(values)
-        value = objective(T,evaluate(candidate))
+        value = objective(T, evaluate(candidate))
         value isa Real && isfinite(value) || throw(ArgumentError("objective must return a finite real scalar"))
         return value
     end
-    native_function = SciMLBase.OptimizationFunction(loss,derivative_settings.adtype;
+
+    native_function = SciMLBase.OptimizationFunction(loss, derivative_settings.adtype;
         derivative_settings.function_kwargs...)
     bounded = lb !== nothing || ub !== nothing
-    native = SciMLBase.OptimizationProblem(native_function,initial;
-        lb=bounded ? lower : nothing,ub=bounded ? upper : nothing,kwargs...)
-    return CalibrationProblem(native,captured,coordinates,paths,parameterization,Tuple(initial),selections,T,objective,
-        settings,(;lb=Tuple(lower),ub=Tuple(upper)),derivative_settings,state_spec)
+    native = SciMLBase.OptimizationProblem(native_function, initial;
+        lb = bounded ? lower : nothing, ub = bounded ? upper : nothing, kwargs...)
+    return CalibrationProblem(
+        native, captured, coordinates, paths, parameterization, Tuple(initial), selections, T, objective,
+        settings, (; lb = Tuple(lower), ub = Tuple(upper)), derivative_settings, state_spec,
+    )
 end
 
 """

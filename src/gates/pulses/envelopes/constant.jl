@@ -10,3 +10,5 @@ end
 function Constant(;duration=nothing,rise=nothing,fall=nothing)
     return _wrap_shape(Constant(Val(:raw)),duration,rise,fall)
 end
+
+_shape_value(::Constant,u)=one(u)

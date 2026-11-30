@@ -118,7 +118,7 @@ gate = GateRecipe(recipe; controls=[Control(:flux, flux, pulse)])
 hamiltonian = make_hamiltonian(model, gate)
 ```
 
-The atomic Symbolics `offset=flux` reads the captured `model.parameters[flux]`
+The atomic Symbolics `offset=flux` reads the captured `model.resolved_parameters[flux]`
 once during compilation. It stays symbolic in the gate definition and does not
 read the runtime controlled value. Numeric offsets retain their ordinary behavior.
 The same gate can therefore use another model's reference operating point when

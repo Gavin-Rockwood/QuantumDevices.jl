@@ -62,6 +62,7 @@ module QuantumDevices
     include("gates/evolution/evolution.jl")
     export GateEvolution, evolve, unitary, idle_phases, gate_matrix
     include("gates/calibration/calibration.jl")
+    include("gates/composition/merge.jl")
     export QuantumGate, CalibrationProblem, CalibrationResult, calibrated_recipe
     export validate_calibration, gate_infidelity
     include("utils/floquet/floquet.jl")
@@ -72,5 +73,5 @@ module QuantumDevices
     export add_gate!, replace_gate!, move_gate!, get_gate, attach_artifact!
     include("device/parameter_inventory.jl")
     include("io/device/device.jl")
-    export save_device, load_device, register_io_codec!
+    export save, load, save_device, load_device, register_io_codec!
 end

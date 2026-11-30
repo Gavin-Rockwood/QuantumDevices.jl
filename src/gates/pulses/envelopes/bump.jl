@@ -24,3 +24,10 @@ end
 Bump(x;duration=nothing,kwargs...)=Bump(;duration,width=x,kwargs...)
 _physical_parameters(s::Bump,d)=(width=s.width*d,k=s.k,center=s.center*d,)
 _shape_from_physical(::Bump,p,d)=Bump(;duration=d,width=p.width,k=p.k,center=p.center).shape
+
+function _shape_value(shape::Bump, t)
+    center = shape.center === nothing ? 1/2 : shape.center
+    x = (t-center)/shape.width
+    abs(x) >= 1 && return zero(float(x))
+    return exp(shape.k * (x^2/(x^2-1)))
+end

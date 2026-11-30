@@ -1,4 +1,4 @@
-using JLD2
+import JLD2
 # New identifiers describe normalized payloads; v1 identifiers retain physical semantics.
 const _PULSE_IMPLEMENTATIONS=(pulse=Pulse,pulse_sequence=PulseSequenceRecipe,pulse_recipe=PulseRecipe,pulse_sequence_recipe=PulseSequenceRecipe,constant_frequency=ConstantFrequency,
     normalized_envelope=Envelope,normalized_constant=Constant,normalized_gaussian=Gaussian,

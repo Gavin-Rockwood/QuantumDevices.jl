@@ -9,7 +9,7 @@ using YAML, SHA
     recipe=Recipe(d,[q];interactions=[Interaction(:shift,g*q.operators["z"])])
     add_recipe!(d,:model,recipe)
     folder=joinpath(mktempdir(),"legacy")
-    save_device(folder,d)
+    write_legacy_device_bundle(folder,d)
     manifest=YAML.load_file(joinpath(folder,"device.yaml"))
     @test manifest["schema"]==5
     definition=YAML.load_file(joinpath(folder,manifest["definition"]))

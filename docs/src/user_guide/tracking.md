@@ -3,6 +3,10 @@
 Energy ordering alone changes at crossings. `track_states` associates states
 between successive parameter values by squared overlaps, retaining initial labels.
 Auxiliary histories such as energies are reordered using the same matches.
+Normally all samples use the same coordinates, so omit `transports` and
+`seed_transport`. Changing eigenvectors or energy ordering does not itself change
+coordinates. See [When transports are needed](state_labeling.md#When-transports-are-needed)
+for rebuilt models whose retained basis changes.
 
 ```@example tracking
 using QuantumDevices, QuantumToolbox, CairoMakie

@@ -10,3 +10,6 @@ end
 function Blackman(;duration=nothing,rise=_default_rise(duration),fall=_default_fall(duration))
     return _wrap_shape(Blackman(Val(:raw)),duration,rise,fall)
 end
+
+_shape_value(::Blackman, t) =
+    t == 0 || t == 1 ? zero(float(t)) : 0.42-0.5cospi(2t/1)+0.08cospi(4t/1)

@@ -27,3 +27,14 @@ function Slepian(nw=2.5;duration=nothing,samples=129,rise=_default_rise(duration
 end
 _physical_parameters(s::Slepian,d)=(time_bandwidth=s.time_bandwidth,samples=s.samples)
 _shape_from_physical(::Slepian,p,d)=Slepian(Val(:raw),p.time_bandwidth,p.samples)
+
+_shape_tstops(s::Slepian)=Tuple(j/(s.samples-1) for j=1:s.samples-2)
+
+function _shape_value(shape::Slepian, t)
+    t <= 0 && return first(shape.weights)
+    t >= 1 && return last(shape.weights)
+    x = (shape.samples-1)*(t/1)
+    index = min(floor(Int, x)+1, shape.samples-1)
+    fraction = x-(index-1)
+    return muladd(fraction, shape.weights[index+1]-shape.weights[index], shape.weights[index])
+end

@@ -108,15 +108,60 @@ when the last saved sample is earlier than the final input sample. Overlaps are
 squared magnitudes, and diagnostics are continuity measures, not calibrated
 probabilities that a label is correct.
 
-Histories share coordinates unless supplied with one QuantumObject linear
-`transport` per transition through `transports=...`. Each map takes previous
-coordinates into current coordinates. Projection norm loss is retained, not
-normalized away. The default `method=:quick` visits references in tracked order and selects each
+Histories normally share coordinates; omit transport maps in that case.
+The default `method=:quick` visits references in tracked order and selects each
 reference's best still-available candidate, with the first candidate winning ties.
 Set `method=:global` to maximize total squared overlap under a one-to-one
 assignment. Both methods phase-align selected states without mutating the input. Auxiliary
-values are reordered, never phase-transformed. There is no automatic transport
-between independently rebuilt models: each build establishes its own ramp keys.
+values are reordered, never phase-transformed.
+
+### When transports are needed
+
+Use no transports for a sweep in a fixed charge basis, or for runtime flux changes
+in one fixed `idle_model`. Independently rebuilding a leaf with the same charge
+basis also keeps coordinates fixed. Eigenvectors changing or exchanging energy
+order is what tracking handles; it does not by itself require a coordinate map.
+
+A coordinate change occurs, for example, when rebuilding a reduced/composite
+model at each flux using the lowest five upstream eigenvectors as its basis.
+Those selected vectors depend on flux, so a ket's entries now refer to different
+physical basis vectors at each sample. Equal dimensions do not establish equal
+coordinates. Each independent build establishes its own ramp keys; there is no
+automatic cross-model transport or relabeling.
+
+The caller must supply actual basis maps. `NumericalModel` does not retain a
+general global map back to a common physical basis. If the orthonormal columns
+of `B_old` and `B_new` embed old and new reduced coordinates into that common
+basis, the map from old to new coordinates is `T = B_new' * B_old`.
+For different retained subspaces this is a projection: lost norm remains visible
+in overlap diagnostics because transported references are not renormalized.
+This coordinate map is neither a Schrödinger propagator nor an eigenstate
+assignment; `track_states` performs the assignment after applying it.
+
+For `N` history samples, `transports` contains `N-1` QuantumObject maps:
+`transports[i]` takes sample `i` coordinates into sample `i+1` coordinates.
+With a separate `seed`, `seed_transport` maps the seed's initial reference
+coordinates into sample 1; it does not replace any of those `N-1` maps.
+Omit `seed_transport` when seed and sample 1 coordinates agree; omit `transports`
+when all history samples share coordinates. Otherwise include every transition,
+using identity maps for transitions whose coordinates agree.
+
+Here the second sample swaps the two coordinate basis vectors. The physically
+same first state therefore has coordinates `[1, 0]` and then `[0, 1]`:
+
+```julia
+using QuantumDevices
+using QuantumToolbox: Qobj, basis
+swap_coordinates = Qobj([0.0 1.0; 1.0 0.0])
+history = [
+    [basis(2, 0), basis(2, 1)],
+    [basis(2, 0), basis(2, 1)],  # coordinates in the reversed physical basis
+]
+result = track_states(history; keys=(:physical0, :physical1),
+    transports=[swap_coordinates])
+@assert result.indices(:physical0) == [0, 1]  # zero-based candidate indices
+@assert result.states(:physical0)[2] ≈ basis(2, 1)
+```
 
 ### Following a small seed through larger candidate samples
 
