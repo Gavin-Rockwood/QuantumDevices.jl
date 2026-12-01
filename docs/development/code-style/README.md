@@ -12,6 +12,10 @@ making a narrow edit. Do not refactor working code just to match these defaults.
 For current project structure, physical contracts, and change workflow, read the
 [project guide](../PROJECT_GUIDE.md).
 
+For documentation structure, examples and diagrams, use the adjacent
+[documentation-style guide](../documentation-style/README.md). This guide remains
+the authority for Julia formatting; the documentation standard complements it.
+
 ## The recognizable shape
 
 - Write the physical workflow in order: identify inputs, construct operators,

@@ -1,34 +1,47 @@
-# Recipe-owned collections use immutable tuples. This storage is confined to
-# snapshots and provenance; editable drafts retain ordinary dictionaries/vectors.
-struct RecipeVector{T, S <: Tuple} <: AbstractVector{T}
-    items::S
+# Snapshot collections own their backing storage. Public properties return copies;
+# internal access uses getfield so reading a snapshot never copies its collection.
+struct RecipeVector{T} <: AbstractVector{T}
+    items::Vector{T}
+    RecipeVector{T}(items::AbstractVector) where {T} = new{T}(copyto!(Vector{T}(undef, length(items)), items))
 end
-# Freeze vector elements in their original order.
-function RecipeVector(items)
-    values = Tuple(freeze_recipe_value(item) for item in items)
-    T = isempty(values) ? eltype(items) : reduce(typejoin, typeof.(values))
-    return RecipeVector{T, typeof(values)}(values)
+# Freeze vector elements in their original order, without encoding length in types.
+function RecipeVector(source)
+    items = [freeze_recipe_value(item) for item in source]
+    T = isempty(items) ? eltype(source) : reduce(typejoin, typeof(item) for item in items)
+    return RecipeVector{T}(items)
 end
 
-struct RecipeArray{T, N, S <: Tuple} <: AbstractArray{T, N}
-    items::S
+struct RecipeArray{T, N} <: AbstractArray{T, N}
+    items::Vector{T}
     dimensions::NTuple{N, Int}
+    function RecipeArray{T, N}(items::AbstractVector, dimensions::NTuple{N, Int}) where {T, N}
+        prod(dimensions) == length(items) || throw(DimensionMismatch("snapshot array dimensions differ from storage"))
+        return new{T, N}(copyto!(Vector{T}(undef, length(items)), items), dimensions)
+    end
 end
 # Preserve array shape while freezing its linear element storage.
 function RecipeArray(source::AbstractArray{T, N}) where {T, N}
-    items = Tuple(freeze_recipe_value(item) for item in source)
-    Value = isempty(items) ? T : reduce(typejoin, typeof.(items))
-    return RecipeArray{Value, N, typeof(items)}(items, size(source))
+    items = [freeze_recipe_value(item) for item in vec(source)]
+    Value = isempty(items) ? T : reduce(typejoin, typeof(item) for item in items)
+    return RecipeArray{Value, N}(items, size(source))
 end
 
-struct RecipeMap{K, V, S <: Tuple} <: AbstractDict{K, V}
-    items::S
+struct RecipeMap{K, V} <: AbstractDict{K, V}
+    items::Vector{Pair{K, V}}
+    function RecipeMap{K, V}(items::AbstractVector) where {K, V}
+        return new{K, V}(copyto!(Vector{Pair{K, V}}(undef, length(items)), items))
+    end
 end
 # Preserve dictionary iteration order and freeze keys and values.
 function RecipeMap(source::AbstractDict{K, V}) where {K, V}
-    items = Tuple(freeze_recipe_value(key) => freeze_recipe_value(value) for (key, value) in source)
+    items = [freeze_recipe_value(key) => freeze_recipe_value(value) for (key, value) in source]
+    Key = isempty(items) ? K : reduce(typejoin, typeof(first(item)) for item in items)
     Value = isempty(items) ? V : reduce(typejoin, typeof(last(item)) for item in items)
-    return RecipeMap{K, Value, typeof(items)}(items)
+    return RecipeMap{Key, Value}(items)
+end
+
+function Base.getproperty(value::Union{RecipeVector, RecipeArray, RecipeMap}, name::Symbol)
+    return name === :items ? copy(getfield(value, :items)) : getfield(value, name)
 end
 
 
@@ -42,6 +55,7 @@ freeze_recipe_value(value::Pair) =
 freeze_recipe_value(value::NamedTuple) = map(freeze_recipe_value, value)
 freeze_recipe_value(value::Function) = value
 recipe_value_stable(value::Union{Function, Number, Symbol, String}) = true
+recipe_value_stable(value::Union{RecipeVector, RecipeArray, RecipeMap}) = all(recipe_value_stable, value)
 # Immutable custom values are accepted only when their fields are also stable.
 function recipe_value_stable(value)
     ismutable(value) && return false
@@ -67,19 +81,19 @@ thaw_recipe_value(value::Pair) = thaw_recipe_value(first(value)) => thaw_recipe_
 
 # Recover multidimensional array shape from linear snapshot storage.
 function thaw_recipe_value(value::RecipeArray)
-    items = isempty(value) ? eltype(value)[] : [thaw_recipe_value(item) for item in value.items]
+    items = isempty(value) ? eltype(value)[] : [thaw_recipe_value(item) for item in getfield(value, :items)]
     return reshape(items, size(value))
 end
 
-# Immutable recipe snapshot collection access
-Base.size(items::RecipeVector) = (length(items.items),)
+# Read-only recipe snapshot collection access
+Base.size(items::RecipeVector) = (length(getfield(items, :items)),)
 Base.IndexStyle(::Type{<:RecipeVector}) = IndexLinear()
-Base.getindex(items::RecipeVector, index::Int) = items.items[index]
-Base.copy(items::RecipeVector{T}) where {T} = T[items...]
+Base.getindex(items::RecipeVector, index::Int) = getfield(items, :items)[index]
+Base.copy(items::RecipeVector) = copy(getfield(items, :items))
 Base.similar(::RecipeVector, ::Type{T}, dimensions::Dims) where {T} = Array{T}(undef, dimensions)
-Base.length(map::RecipeMap) = length(map.items)
-Base.iterate(map::RecipeMap, state...) = iterate(map.items, state...)
-Base.haskey(map::RecipeMap, key) = any(isequal(first(item), key) for item in map.items)
+Base.length(map::RecipeMap) = length(getfield(map, :items))
+Base.iterate(map::RecipeMap, state...) = iterate(getfield(map, :items), state...)
+Base.haskey(map::RecipeMap, key) = any(isequal(first(item), key) for item in getfield(map, :items))
 Base.get(map::RecipeMap, key, default) = haskey(map, key) ? map[key] : default
 Base.copy(map::RecipeMap) = Dict(map)
 Base.merge(map::RecipeMap, other::AbstractDict) = merge(Dict(map), other)
@@ -95,5 +109,5 @@ Base.show(io::IO, items::RecipeVector) = show(io, collect(items))
 
 Base.size(items::RecipeArray) = items.dimensions
 Base.IndexStyle(::Type{<:RecipeArray}) = IndexLinear()
-Base.getindex(items::RecipeArray, index::Int) = items.items[index]
+Base.getindex(items::RecipeArray, index::Int) = getfield(items, :items)[index]
 Base.similar(::RecipeArray, ::Type{T}, dimensions::Dims) where {T} = Array{T}(undef, dimensions)

@@ -1,5 +1,8 @@
 # Saving and loading objects
 
+See the [workflow diagrams](../getting_started/workflow.md) for how this fits into
+the complete device-to-result workflow.
+
 `save` writes a shareable directory with a manifest, a
 content-deduplicated recipe DAG, gate records, and primitive numerical payloads.
 `load` eagerly restores the saved root object; `load_device` requires a device.

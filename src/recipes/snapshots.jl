@@ -223,7 +223,7 @@ function capture_recipe_tree(device, source, frozen, active, path, components)
     if composite
         captured = CompositeRecipe(
             frozen ? RecipeVector(definition.components) : collect(Symbol, definition.components),
-            NamedTuple{Tuple(aliases)}(Tuple(copied)), frozen ? RecipeMap(states) : states,
+            RecipeInputs(copied), frozen ? RecipeMap(states) : states,
             parameters, frozen ? RecipeVector(interactions) : interactions,
             definition.max_dimension, scope, definition.dressing, definition.dressing_options,
             _copy_recipe_maps(device,definition.control_maps,owners,frozen),definition.name)

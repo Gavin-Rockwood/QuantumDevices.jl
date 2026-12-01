@@ -409,6 +409,7 @@ end
     YAML.write_file(joinpath(folder,manifest["definition"]),definition)
     manifest["recipe_nodes"]=Dict(new=>"recipes/$new.yaml" for new in values(replacements))
     manifest["schema"]=1
+    manifest["format"]="quantumdevices.device"
     for path in keys(manifest["files"])
         manifest["files"][path]=bytes2hex(SHA.sha256(read(joinpath(folder,path))))
     end

@@ -19,9 +19,8 @@
     QD=QuantumDevices
     binding=recipe.inputs.q
     badbinding=QD.InputBinding(:other,binding.recipe,binding.owners,recipe.scope,binding.operator_names)
-    malformed=QD.CompositeRecipe(recipe.components,(q=badbinding,),recipe.states,recipe.overrides,
+    @test_throws ArgumentError QD.CompositeRecipe(recipe.components,(q=badbinding,),recipe.states,recipe.overrides,
         Interaction[],1000,recipe.scope,true,(;))
-    @test_throws ArgumentError QD.snapshot_recipe(d,malformed)
     for bad in (
         Combine(inputs=Input[]),
         Combine(inputs=[Input(:same,Leaf(component=:q),[0]),Input(:same,Leaf(component=:r),[0])]),

@@ -36,6 +36,9 @@ Use one project environment consistently when running scripts and notebooks.
 All public names live in `QuantumDevices`. Import QuantumToolbox explicitly for
 operators, initial states, and solvers. No Circuits or Dynamics submodule is needed.
 
+See the [workflow diagrams](workflow.md) for the relationships between device
+registries, model builds, gates, numerical captures and saved bundles.
+
 ## Units and labels
 
 Hamiltonians and energy parameters use frequency units, `E/h`, in **cycles per

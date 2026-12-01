@@ -144,9 +144,9 @@ function _encode_record(x, w, path)
         "rowval" => _encode_record(x.rowval, w, path),
         "nzval" => _encode_record(x.nzval, w, path),
     )
-    x isa NamedTuple && return Dict(
+    x isa Union{NamedTuple, RecipeInputs} && return Dict(
         "tag" => "named_tuple",
-        "keys" => String.(collect(keys(x))),
+        "keys" => [String(k) for (k, _) in pairs(x)],
         "values" => [_encode_record(v, w, "$path/$k") for (k, v) in pairs(x)],
     )
     x isa Pair && return Dict(
@@ -314,20 +314,27 @@ end
 # structure without mistaking a registered mutable config for shared source data.
 _io_owned(value::AbstractDict) = _io_owned_map(value)
 _io_owned(value::AbstractVector) = _io_owned_vector(value)
+_io_owned(value::AbstractArray) = _io_owned_array(value)
 _io_owned(value::Tuple) = map(_io_owned, value)
 _io_owned(value::NamedTuple) = map(_io_owned, value)
 _io_owned(value::Pair) = _io_owned(first(value)) => _io_owned(last(value))
 _io_owned(value) = value
 function _io_owned_map(source)
-    items = Tuple(_io_owned(k) => _io_owned(v) for (k, v) in source)
+    items = [_io_owned(k) => _io_owned(v) for (k, v) in source]
     K = isempty(items) ? keytype(source) : reduce(typejoin, typeof(first(p)) for p in items)
     V = isempty(items) ? valtype(source) : reduce(typejoin, typeof(last(p)) for p in items)
-    return RecipeMap{K, V, typeof(items)}(items)
+    return RecipeMap{K, V}(items)
 end
 function _io_owned_vector(source)
-    items = Tuple(_io_owned(v) for v in source)
+    items = [_io_owned(v) for v in source]
     T = isempty(items) ? eltype(source) : reduce(typejoin, typeof.(items))
-    return RecipeVector{T, typeof(items)}(items)
+    return RecipeVector{T}(items)
+end
+
+function _io_owned_array(source::AbstractArray{T, N}) where {T, N}
+    items = [_io_owned(v) for v in vec(source)]
+    Value = isempty(items) ? T : reduce(typejoin, typeof(item) for item in items)
+    return RecipeArray{Value, N}(items, size(source))
 end
 
 function _decode_record(d, r, path)

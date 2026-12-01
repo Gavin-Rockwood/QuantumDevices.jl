@@ -1,5 +1,8 @@
 # Coupled models and truncation
 
+See the [workflow diagrams](../getting_started/workflow.md) for how this fits into
+the complete device-to-result workflow.
+
 A Recipe selects registered components, their parent dimensions and the zero-based
 energy states retained at each input. `build(device, recipe)` produces a NumericalModel.
 Give a recipe a descriptive name with `Recipe(device, components; name=:idle)`;

@@ -56,7 +56,9 @@ function _restore_recipe_reference(r, reference, path)
         optional_fields = record["kind"] == "Leaf" ? Set(["name","input_defaults"]) : Set(["name"])
         issubset(actual_fields,expected_fields) && issubset(setdiff(expected_fields,actual_fields),optional_fields) ||
             _ioerror(path, "recipe field schema mismatch")
-        values = Dict(Symbol(k) => (k == "scope" ? _restore_scope!(r, v["id"]) : _decode_record(v, r, "$path/$k")) for (k, v) in fields)
+        values = Dict(Symbol(k) => (k == "scope" ? _restore_scope!(r, v["id"]) :
+            k == "inputs" && record["kind"] == "CompositeRecipe" ? _restore_recipe_inputs(v, r, "$path/$k") :
+            _decode_record(v, r, "$path/$k")) for (k, v) in fields)
         name = haskey(values,:name) ? recipe_name(values[:name]) : recipe_name()
         kind = record["kind"]
         if kind == "Leaf"
@@ -136,3 +138,19 @@ function restore_recipe_reference(r, reference, path; ownership = :snapshot)
     recipe = _restore_recipe_reference(r, reference, path)
     return ownership === :working ? _io_working(recipe) : recipe
 end
+
+# Accept the established named_tuple record while avoiding alias-specific types.
+function _restore_recipe_inputs(record, reader, path)
+    record isa AbstractDict && get(record, "tag", nothing) == "named_tuple" ||
+        _ioerror(path, "invalid recipe inputs")
+    names = Symbol.(record["keys"])
+    length(names) == length(record["values"]) && allunique(names) || _ioerror(path, "invalid recipe input aliases")
+    bindings = InputBinding[]
+    for (name, value) in zip(names, record["values"])
+        binding = _decode_record(value, reader, "$path/$name")
+        binding isa InputBinding && binding.name === name || _ioerror(path, "recipe input alias mismatch")
+        push!(bindings, binding)
+    end
+    return RecipeInputs(bindings)
+end
+_io_working(inputs::RecipeInputs) = RecipeInputs(_io_working(item) for item in inputs)

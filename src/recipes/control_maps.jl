@@ -52,11 +52,15 @@ end
 # physical fields, input aliases, maps and every derivation/context datum.
 _control_map_recipe_value(value) = value
 _control_map_recipe_value(value::Recipe) = _control_map_recipe_content(value)
+_control_map_recipe_value(value::RecipeInputs) = (
+    ; names=Symbol[item.name for item in value],
+    items=Any[_control_map_recipe_value(item) for item in value],
+)
 _control_map_recipe_value(value::NamedTuple) = map(_control_map_recipe_value,value)
 _control_map_recipe_value(value::Tuple) = map(_control_map_recipe_value,value)
 _control_map_recipe_value(value::Pair) = _control_map_recipe_value(first(value)) => _control_map_recipe_value(last(value))
 _control_map_recipe_value(value::AbstractDict) = Dict(_control_map_recipe_value(k)=>_control_map_recipe_value(v) for (k,v) in value)
-_control_map_recipe_value(value::AbstractArray) = (;dimensions=size(value),items=Tuple(_control_map_recipe_value(v) for v in value))
+_control_map_recipe_value(value::AbstractArray) = (;dimensions=size(value),items=Any[_control_map_recipe_value(v) for v in vec(value)])
 _control_map_recipe_value(value::BoundOperatorRef) = (;kind=:bound_operator,input=value.input,physical=value.physical)
 _control_map_recipe_value(value::Sym) = (;kind=:expression,content=_control_map_recipe_value(value.expr))
 _control_map_recipe_value(value::InputBinding) = (;kind=:binding,name=value.name,

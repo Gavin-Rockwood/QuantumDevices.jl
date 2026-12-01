@@ -78,4 +78,5 @@ module QuantumDevices
     include("device/parameter_inventory.jl")
     include("io/device/device.jl")
     export save, load, save_device, load_device, register_io_codec!
+    include("io/precompile.jl")
 end

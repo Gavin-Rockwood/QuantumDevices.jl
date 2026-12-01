@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitepress'
+import { withMermaid } from 'vitepress-plugin-mermaid'
 import path from 'node:path'
 
 // Documenter replaces these placeholders for branch, release, and preview builds.
@@ -9,7 +10,7 @@ const versionScripts: any[] = (process.env.DOCS_DEPLOY === 'true' || process.env
   ['script', { src: `${location.base}siteinfo.js` }],
 ] : []
 
-export default defineConfig({
+export default withMermaid(defineConfig({
   base: 'REPLACE_ME_DOCUMENTER_VITEPRESS',
   title: 'REPLACE_ME_DOCUMENTER_VITEPRESS',
   description: 'REPLACE_ME_DOCUMENTER_VITEPRESS',
@@ -46,7 +47,11 @@ export default defineConfig({
     ['link', { rel: 'icon', type: 'image/svg+xml', href: `${location.base}favicon.svg` }],
     ...versionScripts,
   ],
-  vite: { resolve: { alias: { '@': path.resolve(__dirname, '../components') } } },
+  vite: {
+    resolve: { alias: { '@': path.resolve(__dirname, '../components') } },
+    // Mermaid is injected after dependency scanning; prebundle its CommonJS imports.
+    optimizeDeps: { include: ['mermaid'] },
+  },
   markdown: {
     math: true,
     theme: { light: 'github-light', dark: 'github-dark' },
@@ -70,4 +75,4 @@ export default defineConfig({
     socialLinks: [{ icon: 'github', link: 'REPLACE_ME_DOCUMENTER_VITEPRESS' }],
     footer: { message: 'Built with Julia, Documenter, and VitePress.' },
   },
-})
+}))

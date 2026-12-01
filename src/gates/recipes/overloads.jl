@@ -13,6 +13,19 @@ function _check_control_endpoints(gate,values;atol,rtol)
     end
     return true
 end
+"""
+    check_endpoints(prepared::PreparedGate; atol=0, rtol=0)
+    check_endpoints(model::NumericalModel, gate; device=nothing, atol=0, rtol=0)
+
+Require every controlled physical value at time zero and the gate duration to
+match its reference value using `isapprox` with the supplied tolerances. Return
+`true` on success; throw `ArgumentError` for a missing or mismatched reference.
+
+The cached-model form accepts a `GateRecipe` or `QuantumGate` and checks model
+compatibility without rebuilding. Supply `device` to resolve registered model
+names. This check does not modify controls or impose endpoint matching during
+ordinary build or evolution.
+"""
 function check_endpoints(prepared::PreparedGate;atol=0,rtol=0)
     return _check_control_endpoints(prepared.recipe,prepared.parameters;atol,rtol)
 end

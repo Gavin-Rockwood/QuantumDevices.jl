@@ -11,10 +11,11 @@ _recipe_key(value::Number, scopes) = (:number,typeof(value),value)
 _recipe_key(value::Union{Symbol,AbstractString,Nothing,Missing,Type}, scopes) = value
 _recipe_key(value::AbstractDict, scopes) = Dict(_recipe_key(k,scopes)=>_recipe_key(v,scopes) for (k,v) in value)
 _recipe_array_eltype(::Type{T}) where {T} = T <: Union{Recipe,Interaction,Input,InputBinding} ? :declarations : T
-_recipe_key(value::AbstractArray, scopes) = (:array,_recipe_array_eltype(eltype(value)),size(value),Tuple(_recipe_key(v,scopes) for v in value))
+_recipe_key(value::AbstractArray, scopes) = (:array,_recipe_array_eltype(eltype(value)),size(value),Any[_recipe_key(v,scopes) for v in value])
+_recipe_key(value::RecipeInputs, scopes) = (:namedtuple, Symbol[item.name for item in value], Any[_recipe_key(v,scopes) for v in value])
 _recipe_key(value::NamedTuple, scopes) = (:namedtuple,keys(value),map(v->_recipe_key(v,scopes),values(value)))
 _recipe_key(value::Tuple, scopes) = (:tuple,map(v->_recipe_key(v,scopes),value))
-_recipe_sequence_key(value,scopes) = (:recipe_sequence,size(value),Tuple(_recipe_key(v,scopes) for v in value))
+_recipe_sequence_key(value,scopes) = (:recipe_sequence,size(value),Any[_recipe_key(v,scopes) for v in value])
 function _recipe_field_key(value,field,scopes)
     item = getfield(value,field)
     logical_sequence = value isa Recipe && field in (:components,:inputs,:interactions) ||

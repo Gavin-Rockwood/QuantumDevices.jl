@@ -101,3 +101,66 @@ end
     payload[1] = 2.0
     @test build(d,:saved).operators[OperatorRef(:q,:x)] ≈ 2 * QT.sigmax()
 end
+
+@testset "snapshot collection storage is independent of collection length" begin
+    QD = QuantumDevices
+    @test typeof(QD.RecipeVector([1])) === typeof(QD.RecipeVector(collect(1:50)))
+    @test typeof(QD.RecipeArray(ones(Int, 1, 2))) === typeof(QD.RecipeArray(ones(Int, 10, 20)))
+    @test typeof(QD.RecipeMap(Dict(:a => 1))) === typeof(QD.RecipeMap(Dict(:a => 1, :b => 2)))
+    @test typeof(QD.RecipeVector(Int[])) === typeof(QD.RecipeVector([1]))
+    @test typeof(QD.RecipeMap(Dict{Symbol,Int}())) === typeof(QD.RecipeMap(Dict(:a => 1)))
+
+    source = Dict(:values => [[1, 2]], :matrix => reshape(collect(1:4), 2, 2))
+    saved = QD.RecipeMap(source)
+    source[:values][1][1] = 99
+    source[:matrix][1] = 99
+    @test saved[:values][1][1] == 1
+    @test saved[:matrix][1] == 1
+    empty!(saved.items)
+    empty!(saved[:values].items)
+    saved[:matrix].items[1] = 88
+    @test length(saved) == 2
+    @test length(saved[:values]) == 1
+    @test saved[:matrix][1] == 1
+    @test_throws Exception (saved[:values][1][1] = 88)
+    @test_throws Exception (saved[:matrix][1] = 88)
+    @test QD.recipe_value_stable(saved)
+    @test !QD.recipe_value_stable(source)
+    @test QD.freeze_recipe_value(saved) == saved
+    trial = QD.thaw_recipe_value(saved)
+    trial[:values][1][1] = 77
+    trial[:matrix][1] = 77
+    @test saved[:values][1][1] == saved[:matrix][1] == 1
+    @test size(trial[:matrix]) == (2, 2)
+    copied = copy(saved[:values])
+    empty!(copied)
+    @test length(saved[:values]) == 1
+
+    d = QuantumDevice(:runtime_aliases)
+    q = add_component!(d, make_qubit(:q))
+    r = add_component!(d, make_qubit(:r))
+    one = Recipe(d, [q]; states = Dict(q => [0, 1]))
+    renamed = Recipe(d, (other = one,); states = [0, 1])
+    pair = Recipe(d, [q, r]; states = Dict(q => [0, 1], r => [0, 1]))
+    named_items = Recipe(d, (items = one,))
+    @test named_items.inputs.items === named_items.inputs[:items]
+    @test typeof(one.inputs) === typeof(renamed.inputs) === typeof(pair.inputs)
+    @test keys(one.inputs) == (:q,)
+    @test keys(pair.inputs) == (:q, :r)
+    @test propertynames(renamed.inputs) == (:other,)
+    @test renamed.inputs.other === renamed.inputs[:other] === renamed.inputs[1]
+    @test only(pairs(renamed.inputs)) == (:other => renamed.inputs.other)
+    empty!(values(renamed.inputs))
+    @test length(renamed.inputs) == 1
+    @test_throws Exception (renamed.inputs.other = one.inputs.q)
+    captured = QD.snapshot_recipe(d, renamed)
+    @test typeof(QD.snapshot_recipe(d, one)) === typeof(QD.snapshot_recipe(d, pair)) === typeof(captured)
+    @test QD.recipe_value_stable(captured)
+    @test !QD.recipe_value_stable(renamed)
+    @test QD.freeze_recipe_value(captured) === captured
+    trial = draft(captured)
+    trial.inputs.other.recipe.states[:q][1] = 1
+    @test captured.inputs.other.recipe.states[:q][1] == 0
+    @test QD.recipe_equivalent(captured, renamed)
+    @test QD.recipe_hash(captured) == QD.recipe_hash(renamed)
+end

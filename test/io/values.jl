@@ -67,3 +67,52 @@
     @test build(d,roundtrip(compatible)).H.data≈build(d,compatible).H.data
     @test_throws ArgumentError roundtrip((;unsupported=()->0))
 end
+
+@testset "runtime recipe aliases retain portable named input records" begin
+    QD = QuantumDevices
+    d = QuantumDevice(:portable_runtime_aliases)
+    q = add_component!(d, make_qubit(:q))
+    base = Recipe(d, [q]; states = Dict(q => [0, 1]))
+    recipe = QD.snapshot_recipe(d, Recipe(d, (named_alias = base,)))
+    writer = QD.RecordWriter()
+    reference = QD._encode_record(recipe, writer, "recipe")
+    record = writer.recipes[reference["id"]]
+    # This is the established portable representation, also emitted before the
+    # runtime alias container was introduced. No schema migration is necessary.
+    @test record["fields"]["inputs"]["tag"] == "named_tuple"
+    @test record["fields"]["inputs"]["keys"] == ["named_alias"]
+    reader = QD.RecordReader(writer.recipes, writer.arrays, Dict(), Set(), Dict(), Dict())
+    @test_throws ArgumentError QD._restore_recipe_inputs(1, reader, "recipe/inputs")
+    bad_inputs = deepcopy(record["fields"]["inputs"])
+    push!(bad_inputs["keys"], "named_alias")
+    push!(bad_inputs["values"], first(bad_inputs["values"]))
+    @test_throws ArgumentError QD._restore_recipe_inputs(bad_inputs, reader, "recipe/inputs")
+    restored = QD._decode_record(reference, reader, "recipe")
+    @test restored.inputs isa QD.RecipeInputs
+    @test keys(restored.inputs) == (:named_alias,)
+    @test QD.recipe_equivalent(recipe, restored)
+    @test QD.recipe_hash(recipe) == QD.recipe_hash(restored)
+    @test QD.canonical_recipe_record(recipe, QD.RecordWriter(), "recipe") ==
+        QD.canonical_recipe_record(restored, QD.RecordWriter(), "recipe")
+    trial = draft(restored)
+    trial.inputs.named_alias.recipe.states[:q][1] = 1
+    @test restored.inputs.named_alias.recipe.states[:q][1] == 0
+end
+
+@testset "portable snapshot matrices retain read-only ownership" begin
+    QD = QuantumDevices
+    source = QD.RecipeMap(Dict(:matrix => reshape(collect(1:4), 2, 2)))
+    writer = QD.RecordWriter()
+    record = QD._encode_record(source, writer, "metadata")
+    reader = QD.RecordReader(writer.recipes, writer.arrays, Dict(), Set(), Dict(), Dict())
+    restored = QD._decode_record(record, reader, "metadata")
+    @test restored[:matrix] isa QD.RecipeArray
+    @test restored[:matrix] == source[:matrix]
+    @test QD.recipe_value_stable(restored)
+    @test_throws Exception (restored[:matrix][1] = 9)
+    restored[:matrix].items[1] = 9
+    @test restored[:matrix][1] == 1
+    trial = QD.thaw_recipe_value(restored)
+    trial[:matrix][1] = 9
+    @test restored[:matrix][1] == 1
+end

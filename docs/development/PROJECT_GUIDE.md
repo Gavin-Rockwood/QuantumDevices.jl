@@ -5,6 +5,11 @@ structure, physical contracts, and working practices. Use the separate
 [code-style guide](code-style/README.md) for naming, layout, and readable Julia.
 [AGENTS.md](../../AGENTS.md) governs assistant collaboration and planning.
 
+For reader-focused pages, examples and embedded Mermaid diagrams, use the separate
+[documentation-style guide](documentation-style/README.md). The
+[documentation rebuild plan](DOCUMENTATION_REBUILD_PLAN.md) records the proposed
+full-site migration; it does not describe an already completed rebuild.
+
 Source and tests define current behavior. Recheck the affected implementation
 when extending an API; this guide is an architectural map, not a frozen API list.
 Legacy sources under `dev/` are historical references, not the active package.

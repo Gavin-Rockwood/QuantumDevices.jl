@@ -186,8 +186,7 @@ end
 # Both public paths capture the same ordered bindings, values, interactions, and available defaults.
 function finish_recipe(device, components, bindings, states;
                        parameters, interactions, max_dimension, scope, dressing, dressing_options, control_maps, name)
-    aliases = Tuple(binding.name for binding in bindings)
-    recipe = CompositeRecipe(components, NamedTuple{aliases}(Tuple(bindings)), states,
+    recipe = CompositeRecipe(components, RecipeInputs(bindings), states,
         Dict{Num, Number}(parameters), Interaction[], max_dimension, scope, dressing, dressing_options,
         _capture_recipe_maps(device,bindings,control_maps,components),recipe_name(name))
     attach_interactions!(device, recipe, interactions)

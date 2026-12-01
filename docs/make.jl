@@ -58,6 +58,7 @@ const PAGES = [
     "Getting started" => [
         "Installation and concepts" => "getting_started/overview.md",
         "First model and gate" => "getting_started/quickstart.md",
+        "Workflow diagrams" => "getting_started/workflow.md",
     ],
     "User guide" => [
         "Symbolic Hamiltonians" => "user_guide/symbolics.md",

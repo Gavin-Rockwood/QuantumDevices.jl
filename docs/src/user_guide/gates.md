@@ -1,5 +1,8 @@
 # Gates and evolution
 
+See the [workflow diagrams](../getting_started/workflow.md) for how this fits into
+the complete device-to-result workflow.
+
 A pulse describes a coefficient; a `GateRecipe` says which physical variable it
 controls and which extra Hamiltonian terms it drives. Build the recipe against a
 device, evolve it, then project onto the states relevant to your gate.
