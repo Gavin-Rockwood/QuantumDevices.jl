@@ -132,8 +132,12 @@ generator choices, interactions, and dressing choices with captured provenance.
 Independent equivalent scopes and snapshots are supported. Effective explicit
 parameter assignments must match the model, with downstream assignments overriding
 upstream assignments; omitted assignments inherit captured values. Execution thread
-settings do not affect compatibility. Named roots or upstream references require a
-concrete captured tree; this overload never consults a live device registry.
+settings do not affect compatibility. For named roots or upstream references,
+pass the owning device with `make_hamiltonian(model, gate; device=device)` to
+resolve the current registry definitions, or pass `detach(device, gate)` as the
+gate to compile an embedded copy. Without a device, named references cannot be
+resolved. The cached model must still satisfy the usual compatibility checks;
+the device keyword does not rebuild an outdated model.
 
 Compilation performs no diagonalization, state tracking, generator calls, or
 implicit build. Extra terms must use products already present in

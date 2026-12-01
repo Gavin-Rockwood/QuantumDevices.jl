@@ -150,8 +150,8 @@ end
     @test error isa ArgumentError
     @test occursin("variables do not match its expression",sprint(showerror,error))
     @test calls[]==0
-    add_gate!(d,QuantumGate(:invalid,gate))
-    @test_throws ArgumentError d.variables
-    @test_throws ArgumentError d.parameters
+    @test_throws ArgumentError add_gate!(d,QuantumGate(:invalid,gate))
+    @test isempty(d.gates)
+    @test isempty(d.recipes)
     @test calls[]==0
 end

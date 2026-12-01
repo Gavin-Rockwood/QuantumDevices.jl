@@ -58,7 +58,7 @@ function freeze_recipe_value(value)
 end
 # Drafts recover ordinary mutable collections from captured storage.
 thaw_recipe_value(value::RecipeMap) = Dict(key => thaw_recipe_value(item) for (key, item) in value)
-thaw_recipe_value(value::RecipeVector) = [thaw_recipe_value(item) for item in value]
+thaw_recipe_value(value::RecipeVector) = isempty(value) ? eltype(value)[] : [thaw_recipe_value(item) for item in value]
 thaw_recipe_value(value::Tuple) = map(thaw_recipe_value, value)
 thaw_recipe_value(value::NamedTuple) = map(thaw_recipe_value, value)
 thaw_recipe_value(value) = value
@@ -67,7 +67,8 @@ thaw_recipe_value(value::Pair) = thaw_recipe_value(first(value)) => thaw_recipe_
 
 # Recover multidimensional array shape from linear snapshot storage.
 function thaw_recipe_value(value::RecipeArray)
-    return reshape([thaw_recipe_value(item) for item in value.items], size(value))
+    items = isempty(value) ? eltype(value)[] : [thaw_recipe_value(item) for item in value.items]
+    return reshape(items, size(value))
 end
 
 # Immutable recipe snapshot collection access

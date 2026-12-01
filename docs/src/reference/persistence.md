@@ -9,6 +9,7 @@ save_pulse
 load_pulse
 register_io_codec!
 add_gate!
+detach
 replace_gate!
 move_gate!
 get_gate

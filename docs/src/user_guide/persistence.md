@@ -18,6 +18,25 @@ gate = get_gate(restored, (:CZ, :small_model))
 # problem = CalibrationProblem(gate.calibration)
 ```
 
+`add_gate!` and `replace_gate!` capture concrete model recipes in `device.recipes`
+and change the working gate's `model_recipe` to the registered name. Equivalent
+definitions reuse an existing name; otherwise the embedded recipe's name is used,
+unless that name already holds an incompatible definition. Gate-only coefficient overrides become
+defaults on the corresponding added terms, keeping the shared model reusable.
+Calibration snapshots remain independent. Recipe comparison uses the derived,
+read-only `recipe.hash` as a candidate filter followed by complete comparison.
+The fingerprint is process-local because callables compare by binding identity;
+the lookup cache is derived and is not saved.
+
+`detach(device, gate)` returns an independent gate with a concrete model recipe,
+resolving the current registered definition without changing the device. Its
+controls, metadata, calibration and artifacts are independent copies. Use it for
+standalone saving or cached-model compilation without a recipe registry:
+`save(detach(device, gate); path="gates")`. `detach` also accepts a `GateRecipe`,
+a model `Recipe`, or a registered recipe name. A cached model must still match
+the detached definition; replacing a registry definition does not make an older
+cached model compatible.
+
 The repository path is independent of `gate.name`. Duplicate insertion errors;
 use `replace_gate!` explicitly. `move_gate!(device, :CZ, (:CZ, :small_model))`
 changes the repository location without renaming the gate or changing its saved
@@ -29,7 +48,11 @@ node. Definition reuse does not cache numerical builds or merge tensor inputs.
 path=pwd())` writes to `path/gate.name/`. Pulses, envelopes, pulse recipes and
 gate recipes require a name, for example `save(pulse; name="drive",
 path="exports")`. Every supported public object type has a `save` method;
-recursive records share the root bundle's pools and one transaction. Load any
+recursive records share the root bundle's pools and one transaction. A model
+recipe can be saved directly with `save(recipe; path="recipes")`; its name is
+the default folder name, and `load` restores the recipe. Recipe names survive
+copies, drafts, detachment and loading; older nameless records receive a generated
+name. Load any
 saved root object with `load(folder)`, or use `load_device(folder)` when a
 device is required. For an exact destination, the legacy
 `save_device(folder, device; ...)` uses the same writer. The file-oriented
@@ -94,17 +117,22 @@ format.
 The root `device.yaml` declares format/schema, registered gate paths and all
 internal files with digests. `definitions/device.yaml` holds physical context;
 `recipes/<content-id>.yaml` holds each distinct recipe node once;
-`gates/g<ID>/<gate.name>/gate.yaml` holds a gate record, with pulse fragments
-under the gate folder;
+`gates/<registry-key>/gate.yaml` holds a gate record, with pulse fragments
+under the gate folder. Nested registry paths keep their structure, for example
+`gates/CZ/small_model/gate.yaml`. Gate IDs remain internal manifest references;
+the gate's own name adds no directory level. Aliases share one record at the first
+registry path visited in sorted order;
 `payloads/arrays.jld2` contains raw primitive numerical bytes in little-endian order. Custom source trees
 and optional native checkpoints occupy separate directories. IDs are local to a
 save and distinguish gates even when their names match. Gate aliases remain
-shared, and registered names may reference one recipe node; embedded nodes do
-not pollute `device.recipes`. Device child folders depend on shared root payloads,
+shared, and registered names may reference one recipe node; embedded nodes in
+saved captures remain embedded when loaded. Device child folders depend on shared root payloads,
 recipes and source files and are not standalone bundles. Use `save(gate; ...)`
 or `save(pulse; name=..., ...)` to make a standalone bundle. A standalone gate
 preserves its object and provenance, but references to an external owning-device
-recipe remain external; a calibration snapshot does not synthesize a live device.
+recipe remain external and require the owning recipe or device to build; a
+calibration snapshot does not synthesize a live device. Save a detached gate to
+include its current model definition in the standalone bundle.
 
 Unknown schemas, codecs, operations, corrupt files, path traversal, symlinks and
 unsupported metadata are rejected. Nothing is silently dropped or restored by

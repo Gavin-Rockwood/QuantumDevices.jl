@@ -91,8 +91,11 @@ function capture_operator_refs(interaction, definition, owners, operators, path;
 end
 
 # Public/internal copy callers need only the recipe; capture consumers also use its declarations.
-function copy_recipe_tree(device, source, frozen; components = Dict{Symbol, Component}())
-    return capture_recipe_tree(device, source, frozen, Any[], ["target"], components).recipe
+function copy_recipe_tree(device, source, frozen; components = Dict{Symbol, Component}(), name=nothing)
+    copied = capture_recipe_tree(device, source, frozen, Any[], ["target"], components).recipe
+    isnothing(name) && return copied
+    # Only the root receives the registry name; upstream recipe names are kept.
+    return Base.typename(typeof(copied)).wrapper((getfield(copied,field) for field in fieldnames(typeof(copied)) if field !== :name)...,recipe_name(name))
 end
 
 # Copy and structural validation share one contextual traversal. Child declarations
@@ -131,7 +134,8 @@ function capture_recipe_tree(device, source, frozen, active, path, components)
         captured = Leaf(definition.component, definition.dimension,
                         frozen ? RecipeMap(generators) : generators, parameters,
                         _copy_recipe_maps(device,definition.control_maps,[definition.component],frozen),
-                        isnothing(definition.input_defaults) ? (isnothing(device) ? nothing : capture_leaf_inputs(components[definition.component]; defaults=device.defaults)) : definition.input_defaults)
+                        isnothing(definition.input_defaults) ? (isnothing(device) ? nothing : capture_leaf_inputs(components[definition.component]; defaults=device.defaults)) : definition.input_defaults,
+                        definition.name)
         return (; recipe = captured, owners = [definition.component], operators, provenance = Set{Any}())
     end
     definition isa Union{CompositeRecipe, Combine} ||
@@ -222,12 +226,12 @@ function capture_recipe_tree(device, source, frozen, active, path, components)
             NamedTuple{Tuple(aliases)}(Tuple(copied)), frozen ? RecipeMap(states) : states,
             parameters, frozen ? RecipeVector(interactions) : interactions,
             definition.max_dimension, scope, definition.dressing, definition.dressing_options,
-            _copy_recipe_maps(device,definition.control_maps,owners,frozen))
+            _copy_recipe_maps(device,definition.control_maps,owners,frozen),definition.name)
     else
         captured = Combine(frozen ? RecipeVector(copied) : Input[copied...],
             frozen ? RecipeVector(interactions) : Union{Symbol, Interaction}[interactions...],
             parameters, definition.max_dimension, definition.dressing, definition.dressing_options,
-            _copy_recipe_maps(device,definition.control_maps,owners,frozen))
+            _copy_recipe_maps(device,definition.control_maps,owners,frozen),definition.name)
     end
     return (; recipe = captured, owners, operators, provenance)
 end

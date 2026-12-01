@@ -4,6 +4,7 @@ _validate_restored_object(gate::QuantumGate, path) = _validate_stored_gate(gate,
 
 _saved_kind(::QuantumGate) = "gate"
 _saved_kind(::GateRecipe) = "gate_recipe"
+_saved_kind(::Recipe) = "recipe"
 _saved_kind(::Control) = "control"
 _saved_kind(::AbstractPulse) = "pulse"
 _saved_kind(::AbstractPulseRecipe) = "pulse_recipe"
@@ -35,6 +36,11 @@ end
 function save(recipe::GateRecipe, context::BundleWriter; path)
     return _save_node(recipe, context, path, "gate_recipe") do
         _domain_record(recipe, context.writer, path)
+    end
+end
+function save(recipe::Recipe, context::BundleWriter; path)
+    return _save_node(recipe,context,path,"recipe") do
+        intern_recipe!(context.writer,recipe,path)
     end
 end
 function save(control::Control, context::BundleWriter; path)
@@ -78,4 +84,11 @@ function save(object::Union{GateRecipe,AbstractPulse,AbstractPulseRecipe,Abstrac
     path::AbstractString = pwd(), overwrite = false, code_sources = Dict(), native_checkpoint = false)
     destination = joinpath(_device_directory(path), _save_folder_name(name))
     return _save_object_bundle(destination, object; overwrite, code_sources, native_checkpoint)
+end
+
+"""Save a model recipe in `path/name/`, defaulting to its own `recipe.name`."""
+function save(recipe::Recipe; name=recipe.name,path::AbstractString=pwd(),overwrite=false,
+    code_sources=Dict(),native_checkpoint=false)
+    destination = joinpath(_device_directory(path),_save_folder_name(name))
+    return _save_object_bundle(destination,recipe;overwrite,code_sources,native_checkpoint)
 end

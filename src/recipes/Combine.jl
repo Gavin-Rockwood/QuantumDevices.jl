@@ -6,22 +6,32 @@ struct Input{S <: AbstractVector{Int}}
 end
 
 """Compatibility recipe composing disjoint named inputs with registered interactions."""
-Base.@kwdef struct Combine{I <: AbstractVector, X <: AbstractVector, P <: AbstractDict, M <: AbstractDict} <: Recipe
+struct Combine{I <: AbstractVector, X <: AbstractVector, P <: AbstractDict, M <: AbstractDict} <: Recipe
     inputs::I
-    interactions::X = Symbol[]
-    parameters::P = Dict{Num, Number}()
-    max_dimension::Int = 1000
-    dressing::Bool = true
-    dressing_options::NamedTuple = (;)
-    control_maps::M = Dict{Symbol,AbstractControlMap}()
+    interactions::X
+    parameters::P
+    max_dimension::Int
+    dressing::Bool
+    dressing_options::NamedTuple
+    control_maps::M
+    name::Symbol
 
     # Direct constructors preserve options; capture validates the complete input structure.
     function Combine(inputs::I, interactions::X, parameters::P, max_dimension::Int,
-                     dressing, dressing_options, control_maps::M) where {I <: AbstractVector, X <: AbstractVector, P <: AbstractDict, M <: AbstractDict}
+                     dressing, dressing_options, control_maps::M, name::Symbol) where {I <: AbstractVector, X <: AbstractVector, P <: AbstractDict, M <: AbstractDict}
         dressing_options = validate_recipe_dressing(dressing, dressing_options)
-        new{I, X, P, M}(inputs, interactions, parameters, max_dimension, dressing, dressing_options, control_maps)
+        new{I, X, P, M}(inputs, interactions, parameters, max_dimension, dressing, dressing_options, control_maps, name)
     end
 end
+
+function Combine(;inputs,interactions=Symbol[],parameters=Dict{Num,Number}(),
+    max_dimension::Int=1000,dressing=true,dressing_options=(;),
+    control_maps=Dict{Symbol,AbstractControlMap}(),name=recipe_name())
+    return Combine(inputs,interactions,parameters,max_dimension,dressing,dressing_options,
+        control_maps,recipe_name(name))
+end
+Combine(inputs,interactions,parameters,max_dimension,dressing,dressing_options,control_maps;name=recipe_name()) =
+    Combine(inputs,interactions,parameters,max_dimension,dressing,dressing_options,control_maps,recipe_name(name))
 
 # Preserve the legacy positional constructor defaults.
 Combine(inputs, interactions, parameters, max_dimension) =

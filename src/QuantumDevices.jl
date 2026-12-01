@@ -12,6 +12,8 @@ module QuantumDevices
     import Latexify
     import Symbolics
     using Symbolics: Num
+    using UUIDs: uuid4
+    import Base: detach
 
     # Shared formatting and generic utilities load before core feature types.
     include("utils/utils.jl")
@@ -70,7 +72,9 @@ module QuantumDevices
     export FloquetBasis, FloquetSweep, get_floquet_basis, propagate_floquet_modes, propagate_floquet_states, floquet_sweep
     export AvoidedCrossingFit, ResonanceResult, fit_avoided_crossing, find_resonance, stark_shift, plot_resonance
     include("gates/repository.jl")
+    include("gates/detach.jl")
     export add_gate!, replace_gate!, move_gate!, get_gate, attach_artifact!
+    export detach
     include("device/parameter_inventory.jl")
     include("io/device/device.jl")
     export save, load, save_device, load_device, register_io_codec!

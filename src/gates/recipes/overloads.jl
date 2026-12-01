@@ -16,7 +16,8 @@ end
 function check_endpoints(prepared::PreparedGate;atol=0,rtol=0)
     return _check_control_endpoints(prepared.recipe,prepared.parameters;atol,rtol)
 end
-function check_endpoints(model::NumericalModel,gate::GateRecipe;atol=0,rtol=0)
+function check_endpoints(model::NumericalModel,gate::GateRecipe;device=nothing,atol=0,rtol=0)
+    isnothing(device) || (gate = capture_gate(device,gate))
     _,values = _reuse_gate_data(model,gate)
     return _check_control_endpoints(gate,values;atol,rtol)
 end

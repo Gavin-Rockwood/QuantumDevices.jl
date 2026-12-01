@@ -2,6 +2,16 @@
 
 A Recipe selects registered components, their parent dimensions and the zero-based
 energy states retained at each input. `build(device, recipe)` produces a NumericalModel.
+Give a recipe a descriptive name with `Recipe(device, components; name=:idle)`;
+omitting `name` generates a random UUID string stored as a `Symbol`. Downstream
+`Recipe(device, upstream; name=:reduced)` accepts a name too.
+
+`add_recipe!(device, recipe)` registers a captured snapshot under `recipe.name`.
+An equivalent definition already at that name is reused; a different definition
+at that name is an error. Explicit registration under another name is allowed
+even when an equivalent definition exists elsewhere. The existing
+`add_recipe!(device, :key, recipe)` form registers a snapshot named `:key` without
+changing the caller's recipe.
 
 ```@example models
 using QuantumDevices
@@ -71,8 +81,9 @@ updated.spectrum
 ```
 
 Do not edit derived numerical Hamiltonians or cached operators to represent new physics.
-A rebuild refreshes the reference basis and labels. Gate definitions live on the device,
-with their own captured model recipe; rebuild the appropriate gate context explicitly.
+A rebuild refreshes the reference basis and labels. Registered gates refer to a
+device model recipe; prepared gates capture their model context independently.
+Rebuild the appropriate gate context explicitly after changing a definition.
 
 ## Follow a small avoided crossing
 

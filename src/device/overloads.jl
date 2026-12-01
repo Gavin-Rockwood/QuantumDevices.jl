@@ -45,4 +45,6 @@ function Base.getproperty(device::QuantumDevice, name::Symbol)
     return getfield(device,name)
 end
 
-Base.propertynames(::QuantumDevice, private::Bool=false) = (fieldnames(QuantumDevice)..., :variables, :parameters, :defaults)
+Base.propertynames(device::QuantumDevice, private::Bool=false) =
+    ((name for name in fieldnames(typeof(device)) if private || name !== :_recipe_index)...,
+        :variables, :parameters, :defaults)

@@ -48,24 +48,51 @@ function add_interaction!(device, interaction)
     return captured
 end
 
-"""Register a uniquely named reusable recipe."""
-function add_recipe!(device, name, recipe::Recipe)
-    haskey(device.recipes, name) && throw(ArgumentError("recipe already exists"))
+function _capture_registered_recipe(device,recipe;name=recipe.name)
     validate_component_input_defaults(device.components)
     components = Dict{Symbol,Component}()
-    captured = copy_recipe_tree(device,recipe,true;components)
+    captured = copy_recipe_tree(device,recipe,true;components,name)
     resolve_recipe_inputs(captured,components)
+    return captured
+end
+
+"""
+    add_recipe!(device, recipe)
+    add_recipe!(device, name, recipe)
+
+Capture a reusable recipe in the device registry and return the immutable snapshot.
+The two-argument form uses `recipe.name` and reuses an equivalent definition already
+stored at that name; differing content at that name errors. The explicit-name form
+requires an unused name and names the captured root accordingly, leaving the source
+unchanged. Use `replace_recipe!` to replace an existing definition.
+"""
+function add_recipe!(device, name, recipe::Recipe)
+    name = recipe_name(name)
+    haskey(device.recipes, name) && throw(ArgumentError("recipe already exists"))
+    captured = _capture_registered_recipe(device,recipe;name)
+    device.recipes[name] = captured
+    return captured
+end
+
+function add_recipe!(device,recipe::Recipe)
+    captured = _capture_registered_recipe(device,recipe)
+    name = captured.name
+    if haskey(device.recipes,name)
+        key = recipe_key(captured)
+        entry = refresh_recipe_index!(device).entries[name]
+        entry[3] == hash(key) && isequal(entry[4],key) ||
+            throw(ArgumentError("recipe name $name already has a different definition"))
+        return device.recipes[name]
+    end
     device.recipes[name] = captured
     return captured
 end
 
 """Replace an existing registered recipe with a freshly captured immutable tree."""
 function replace_recipe!(device, name, recipe::Recipe)
+    name = recipe_name(name)
     haskey(device.recipes, name) || throw(ArgumentError("unknown recipe: $name"))
-    validate_component_input_defaults(device.components)
-    components = Dict{Symbol,Component}()
-    captured = copy_recipe_tree(device,recipe,true;components)
-    resolve_recipe_inputs(captured,components)
+    captured = _capture_registered_recipe(device,recipe;name)
     device.recipes[name] = captured
     return captured
 end

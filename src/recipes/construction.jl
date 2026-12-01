@@ -1,6 +1,6 @@
 """
     Recipe(device, components; inputs=(;), interactions=Interaction[], initial_dims=Dict(), states=Dict(),
-           parameters=Dict(), max_dimension=1000, dressing=true, dressing_options=(;))
+           parameters=Dict(), max_dimension=1000, dressing=true, dressing_options=(;), name=...)
 
 Define a model from registered components without doing numerical work. Explicit
 `inputs` aliases come first in tensor order, followed by uncovered components in
@@ -24,7 +24,9 @@ includes no interactions, and registered names are not accepted as a collection.
 The supplied interactions are copied. To add interactions afterward,
 use `add_interaction!(recipe, interaction)` with local interactions referencing
 `recipe.inputs.alias.operators` (and then the component name for grouped inputs).
-Only recipes registered with `add_recipe!` need repository names. Registration
+`name` accepts a string or Symbol; omitted names are generated once as random UUID
+strings and preserved through copies. `add_recipe!(device,recipe)` uses this name;
+`add_recipe!(device,name,recipe)` names the registered snapshot explicitly. Registration
 captures an immutable upstream tree. Use `draft(saved_recipe)` to edit a copy,
 and `replace_recipe!` to explicitly replace a registered definition.
 `max_dimension=0` disables the tensor size limit. By default, physical occupation
@@ -62,7 +64,7 @@ end
 function inherited_recipe(device, inputs::NamedTuple;
                           states = Dict(), interactions = Interaction[],
                           parameters = Dict(), max_dimension::Int = 1000,
-                          dressing = true, dressing_options = (;), control_maps=:auto)
+                          dressing = true, dressing_options = (;), control_maps=:auto, name=recipe_name())
     isempty(inputs) && throw(ArgumentError("inputs must be nonempty"))
     max_dimension >= 0 || throw(ArgumentError("max_dimension must be nonnegative"))
     scope = gensym(:recipe)
@@ -93,7 +95,7 @@ function inherited_recipe(device, inputs::NamedTuple;
         selections[alias] = retained_states(selection)
     end
     return finish_recipe(device, owners, bindings, selections;
-        parameters, interactions, max_dimension, scope, dressing, dressing_options, control_maps)
+        parameters, interactions, max_dimension, scope, dressing, dressing_options, control_maps, name)
 end
 
 # Public inherited forms share finalization with explicit component construction.
@@ -115,6 +117,7 @@ function CompositeRecipe(
     dressing = true,
     dressing_options = (;),
     control_maps = :auto,
+    name = recipe_name(),
 )
     max_dimension >= 0 || throw(ArgumentError("max_dimension must be nonnegative"))
     inputs isa NamedTuple ||
@@ -177,16 +180,16 @@ function CompositeRecipe(
         selections[alias] = retained_states(indices)
     end
     return finish_recipe(device, names, bindings, selections;
-        parameters, interactions, max_dimension, scope, dressing, dressing_options, control_maps)
+        parameters, interactions, max_dimension, scope, dressing, dressing_options, control_maps, name)
 end
 
 # Both public paths capture the same ordered bindings, values, interactions, and available defaults.
 function finish_recipe(device, components, bindings, states;
-                       parameters, interactions, max_dimension, scope, dressing, dressing_options, control_maps)
+                       parameters, interactions, max_dimension, scope, dressing, dressing_options, control_maps, name)
     aliases = Tuple(binding.name for binding in bindings)
     recipe = CompositeRecipe(components, NamedTuple{aliases}(Tuple(bindings)), states,
         Dict{Num, Number}(parameters), Interaction[], max_dimension, scope, dressing, dressing_options,
-        _capture_recipe_maps(device,bindings,control_maps,components))
+        _capture_recipe_maps(device,bindings,control_maps,components),recipe_name(name))
     attach_interactions!(device, recipe, interactions)
     isnothing(device) || validate_component_input_defaults(device.components)
     return recipe

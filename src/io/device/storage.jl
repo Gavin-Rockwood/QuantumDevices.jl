@@ -2,17 +2,20 @@
 function _repository_record(repository, w, gates, identities, path = "gates")
     _validate_gate_repository(repository)
     entries = Dict{String, Any}()
-    for (name, value) in repository
+    for name in sort!(collect(keys(repository));by=string)
+        value = repository[name]
+        segment = _save_folder_name(name)
+        gate_path = "$path/$segment"
         if value isa Dict
             entries[String(name)] = Dict(
                 "kind" => "group",
-                "entries" => _repository_record(value, w, gates, identities, "$path/$name"),
+                "entries" => _repository_record(value, w, gates, identities, gate_path),
             )
         else
             id = get!(identities, value) do
                 next = "g$(length(gates)+1)"
-                gates[next] = isnothing(w.context) ? _encode_record(value, w, "$path/$name") :
-                    save(value, w.context; path = "gates/$next/$(_save_folder_name(value.name))")
+                gates[next] = isnothing(w.context) ? _encode_record(value, w, gate_path) :
+                    save(value, w.context; path = gate_path)
                 next
             end
             entries[String(name)] = Dict("kind" => "gate", "id" => id)
@@ -151,13 +154,13 @@ function _read_bundle(root; include_native = false)
     all(recipe_fingerprint(record) == id for (id, record) in recipes) || _ioerror(root, "recipe content ID mismatch")
     current = manifest["schema"] == 6
     kind = current ? manifest["root_kind"] : "device"
-    kind in ("device", "gate", "gate_recipe", "pulse", "pulse_recipe", "envelope") ||
+    kind in ("device", "gate", "gate_recipe", "recipe", "pulse", "pulse_recipe", "envelope") ||
         _ioerror(root, "unknown root kind")
     nodes = current ? Dict(id => YAML.load_file(_declared_file(root, manifest, file))
                           for (id, file) in manifest["object_nodes"]) : Dict{String,Any}()
     for (id, node) in nodes
         Set(keys(node)) == Set(("version", "kind", "value")) && node["version"] == 1 &&
-            node["kind"] in ("gate", "gate_recipe", "control", "pulse", "pulse_recipe", "envelope") ||
+            node["kind"] in ("gate", "gate_recipe", "recipe", "control", "pulse", "pulse_recipe", "envelope") ||
             _ioerror("objects/$id", "unsupported saved object schema")
     end
     definition = kind == "device" ? YAML.load_file(_declared_file(root, manifest, manifest["definition"])) : nothing

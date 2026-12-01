@@ -20,7 +20,17 @@ function _reuse_bound_expression(expression,recipe)
 end
 _reuse_expression_content(x::Sym) = map(_reuse_expression_content,x.expr)
 _reuse_expression_content(x) = x
-function _reuse_interactions(a, b, left, right)
+function _reuse_defaults(current,previous,inherited)
+    isnothing(current) && return nothing
+    isnothing(previous) && _reuse_error("captured input defaults differ")
+    for variable in union(keys(current),keys(previous))
+        haskey(inherited,variable) && continue
+        isequal(get(current,variable,missing),get(previous,variable,missing)) ||
+            _reuse_error("captured reference default for $variable differs")
+    end
+    return nothing
+end
+function _reuse_interactions(a, b, left, right,inherited)
     length(a) == length(b) || _reuse_error("interaction count differs")
     for (x,y) in zip(a,b)
         x isa Interaction && y isa Interaction ||
@@ -28,12 +38,13 @@ function _reuse_interactions(a, b, left, right)
         isequal(x.name,y.name) && isequal(x.variables,y.variables) &&
             isequal(_reuse_bound_expression(x.expression,left),_reuse_bound_expression(y.expression,right)) ||
             _reuse_error("interaction $(x.name) differs")
+        _reuse_defaults(x.defaults,y.defaults,inherited)
     end
 end
 _reuse_options(recipe) = (; (k=>v for (k,v) in pairs(recipe.dressing_options)
     if !(k in (:thread_count,:dressed_threads,:tracking_threads)))...)
 function _check_reuse_recipe(recipe, captured::ResolvedRecipe, downstream=Dict{Num,Number}(), known=Set(keys(captured.resolved_parameters)))
-    recipe isa Symbol && _reuse_error("named recipe $recipe cannot be resolved without a device; supply a concrete recipe tree")
+    recipe isa Symbol && _reuse_error("named recipe $recipe cannot be resolved without a device; supply device=... or a concrete recipe tree")
     saved = captured.definition
     (recipe isa Leaf && saved isa Leaf) || (recipe isa CompositeRecipe && saved isa CompositeRecipe) ||
         (recipe isa Combine && saved isa Combine) || _reuse_error("recipe kind differs")
@@ -53,6 +64,7 @@ function _check_reuse_recipe(recipe, captured::ResolvedRecipe, downstream=Dict{N
             isequal(generator,other) ||
                 _reuse_error("generator for $ref differs")
         end
+        _reuse_defaults(recipe.input_defaults,saved.input_defaults,inherited)
         return nothing
     end
     isequal(recipe.dressing,saved.dressing) && isequal(_reuse_options(recipe),_reuse_options(saved)) ||
@@ -70,7 +82,7 @@ function _check_reuse_recipe(recipe, captured::ResolvedRecipe, downstream=Dict{N
             isequal(a.name,b.name) && isequal(a.states,b.states) || _reuse_error("input selection differs")
         end
     end
-    _reuse_interactions(recipe.interactions,saved.interactions,recipe,saved)
+    _reuse_interactions(recipe.interactions,saved.interactions,recipe,saved,inherited)
     bindings = recipe isa CompositeRecipe ? collect(values(recipe.inputs)) : recipe.inputs
     length(bindings) == length(captured.inputs) || _reuse_error("upstream tree differs")
     for (binding,upstream) in zip(bindings,captured.inputs)
@@ -97,7 +109,7 @@ function _reuse_gate_data(model,gate)
 end
 
 """
-    make_hamiltonian(model::NumericalModel, gate::GateRecipe; scalar=1, remove_vacuum=false, herm_check=1e-9)
+    make_hamiltonian(model::NumericalModel, gate::GateRecipe; device=nothing, scalar=1, remove_vacuum=false, herm_check=1e-9)
 
 Compile a gate against a compatible captured model using only cached complete
 operator products. No model is built. Concrete recipe trees must agree in basis
@@ -106,8 +118,11 @@ choices and effective explicit reference assignments; omitted assignments inheri
 Missing products require an explicit rebuild with the gate terms. `scalar` and
 fixed coefficient factors are folded into fresh matrices before `herm_check`,
 with the same units and cleanup semantics as `make_hamiltonian(model)`.
+Supply `device` to resolve registered model names, including gates registered
+with `add_gate!`: `make_hamiltonian(model, gate; device=device)`.
 """
-function make_hamiltonian(model::NumericalModel,gate::GateRecipe;free_parameters=(),scalar::Number=1,remove_vacuum::Bool=false,herm_check=1e-9)
+function make_hamiltonian(model::NumericalModel,gate::GateRecipe;device=nothing,free_parameters=(),scalar::Number=1,remove_vacuum::Bool=false,herm_check=1e-9)
+    isnothing(device) || (gate = capture_gate(device,gate))
     extra,values = _reuse_gate_data(model,gate)
     return _compile_gate(model,gate,extra,values;free_parameters,scalar,remove_vacuum,herm_check)
 end

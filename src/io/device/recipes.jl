@@ -53,11 +53,11 @@ function _restore_recipe_reference(r, reference, path)
         haskey(types, record["kind"]) || _ioerror(path, "unknown recipe kind")
         actual_fields = Set(keys(fields))
         expected_fields = Set(String.(fieldnames(types[record["kind"]])))
-        actual_fields == expected_fields ||
-            (record["kind"] == "Leaf" &&
-             actual_fields == setdiff(Set(String.(fieldnames(Leaf))), Set(["input_defaults"]))) ||
+        optional_fields = record["kind"] == "Leaf" ? Set(["name","input_defaults"]) : Set(["name"])
+        issubset(actual_fields,expected_fields) && issubset(setdiff(expected_fields,actual_fields),optional_fields) ||
             _ioerror(path, "recipe field schema mismatch")
         values = Dict(Symbol(k) => (k == "scope" ? _restore_scope!(r, v["id"]) : _decode_record(v, r, "$path/$k")) for (k, v) in fields)
+        name = haskey(values,:name) ? recipe_name(values[:name]) : recipe_name()
         kind = record["kind"]
         if kind == "Leaf"
             return Leaf(;
@@ -68,19 +68,20 @@ function _restore_recipe_reference(r, reference, path)
                 control_maps = _io_owned_map(values[:control_maps]),
                 input_defaults = isnothing(get(values, :input_defaults, nothing)) ? nothing :
                     _io_owned_map(values[:input_defaults]),
+                name,
             )
         elseif kind == "Combine"
             return Combine(
                 _io_owned_vector(values[:inputs]), _io_owned_vector(values[:interactions]),
                 _io_owned_map(values[:parameters]), values[:max_dimension], values[:dressing],
-                values[:dressing_options], _io_owned_map(values[:control_maps]),
+                values[:dressing_options], _io_owned_map(values[:control_maps]), name,
             )
         elseif kind == "CompositeRecipe"
             return CompositeRecipe(
                 _io_owned_vector(values[:components]), values[:inputs], _io_owned_map(values[:states]),
                 _io_owned_map(values[:parameters]), _io_owned_vector(values[:interactions]),
                 values[:max_dimension], values[:scope], values[:dressing], values[:dressing_options],
-                _io_owned_map(values[:control_maps]),
+                _io_owned_map(values[:control_maps]), name,
             )
         end
         _ioerror(path, "unknown recipe kind $kind")
@@ -101,6 +102,7 @@ function _io_working(x::Leaf)
         component = x.component, dimension = x.dimension, generators = _io_working(x.generators),
         parameters = _io_working(x.overrides), control_maps = _io_working(x.control_maps),
         input_defaults = x.input_defaults,
+        name = x.name,
     )
 end
 function _io_working(x::InputBinding)
@@ -113,13 +115,13 @@ function _io_working(x::CompositeRecipe)
     return CompositeRecipe(
         _io_working(x.components), _io_working(x.inputs), _io_working(x.states),
         _io_working(x.overrides), _io_working(x.interactions), x.max_dimension, x.scope, x.dressing,
-        _io_working(x.dressing_options), _io_working(x.control_maps),
+        _io_working(x.dressing_options), _io_working(x.control_maps), x.name,
     )
 end
 function _io_working(x::Combine)
     return Combine(
         _io_working(x.inputs), _io_working(x.interactions), _io_working(x.overrides),
-        x.max_dimension, x.dressing, _io_working(x.dressing_options), _io_working(x.control_maps),
+        x.max_dimension, x.dressing, _io_working(x.dressing_options), _io_working(x.control_maps), x.name,
     )
 end
 function _io_working(x::GateRecipe)

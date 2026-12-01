@@ -30,15 +30,21 @@ struct CompositeRecipe{
     dressing::Bool
     dressing_options::NamedTuple
     control_maps::M
+    name::Symbol
 
     # Direct constructors validate options; contextual capture validates mutable declarations.
     function CompositeRecipe(components::C, inputs::NamedTuple, states::S, parameters::P,
                              interactions::I, max_dimension::Int, scope::Symbol,
-                             dressing, dressing_options, control_maps::M) where {C <: AbstractVector{Symbol}, S <: AbstractDict, P <: AbstractDict, I <: AbstractVector, M <: AbstractDict}
+                             dressing, dressing_options, control_maps::M, name::Symbol) where {C <: AbstractVector{Symbol}, S <: AbstractDict, P <: AbstractDict, I <: AbstractVector, M <: AbstractDict}
         dressing_options = validate_recipe_dressing(dressing, dressing_options)
-        new{C, S, P, I, M}(components, inputs, states, parameters, interactions, max_dimension, scope, dressing, dressing_options, control_maps)
+        new{C, S, P, I, M}(components, inputs, states, parameters, interactions, max_dimension, scope, dressing, dressing_options, control_maps, name)
     end
 end
+
+CompositeRecipe(components,inputs,states,parameters,interactions,max_dimension,scope,
+    dressing,dressing_options,control_maps;name=recipe_name()) =
+    CompositeRecipe(components,inputs,states,parameters,interactions,max_dimension,scope,
+        dressing,dressing_options,control_maps,recipe_name(name))
 
 # Preserve the legacy positional constructor defaults.
 CompositeRecipe(components, inputs, states, parameters, interactions, max_dimension, scope) =

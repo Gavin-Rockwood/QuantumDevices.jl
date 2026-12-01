@@ -101,11 +101,43 @@ Continue with [gate recipes](gate_recipes.md) for physical flux/microwave terms,
 [transmon–resonator](../tutorials/transmon_resonator_control.md) and
 [tunable-coupler](../tutorials/tunable_coupler_control.md) tutorials.
 
+## Register and share a model recipe
+
+```julia
+gate = QuantumGate(:X, definition)
+add_gate!(device, gate)
+model_name = gate.recipe.model_recipe  # a Symbol in device.recipes
+fingerprint = device.recipes[model_name].hash
+independent = detach(device, gate)     # embeds the current model definition
+```
+
+Registration changes the supplied gate's working recipe to refer to a device
+recipe. An equivalent registered definition is reused; otherwise the embedded
+recipe's name is registered. A conflicting definition at that name is an error.
+A gate already referring to a name requires that name to exist. `replace_gate!`
+follows the same rules.
+Gate-only overrides become defaults on the added interactions, so distinct
+drives can share an idle recipe while retaining their own baselines. Registered
+gates resolve the shared definition as it exists in the device; previously
+prepared gates and calibration snapshots remain independent captures.
+
+The read-only `.hash` is a process-local fingerprint of the recipe's semantic
+content, excluding its name and scope identities,
+not a persistent identifier or proof of equivalence. Registration checks full
+equivalence after matching fingerprints. Draft edits produce a fresh fingerprint;
+custom functions compare by identity and are not executed for comparison.
+`detach` returns an independent copy without removing a registry entry or changing
+the original. See [saving and loading](persistence.md) for standalone bundles.
+
 ## Merge simultaneous gates
 
 ```julia
 H = make_hamiltonian(idle_model, gate_1 + gate_2)
 ```
+
+After registration with `add_gate!`, supply the owning device to resolve the
+shared model name: `make_hamiltonian(idle_model, gate_1 + gate_2; device=device)`.
+The same `device` keyword is available for `check_endpoints(idle_model, gate)`.
 
 `gate_1 + gate_2` merges two compatible gates into a new ordinary `QuantumGate`,
 which `make_hamiltonian` compiles using the existing cached idle model. The usual

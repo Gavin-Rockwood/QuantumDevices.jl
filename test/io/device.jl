@@ -44,13 +44,13 @@ using YAML, SHA
     changed=setpath(recipe,"max_dimension",999)
     @test QD.intern_recipe!(w,changed,"changed")["id"]!=first["id"]
     # Canonical maps ignore insertion order, but exact values/configuration remain semantic.
-    left=Leaf(component=:q,dimension=2,parameters=Dict(q.variables["ν"]=>1.))
-    right=Leaf(component=:q,dimension=2,parameters=Dict(q.variables["ν"]=>1.))
+    left=Leaf(component=:q,dimension=2,parameters=Dict(q.variables["ν"]=>1.),name=:equivalent_leaf)
+    right=Leaf(component=:q,dimension=2,parameters=Dict(q.variables["ν"]=>1.),name=:equivalent_leaf)
     @test QD.intern_recipe!(w,left,"left")["id"]==QD.intern_recipe!(w,right,"right")["id"]
-    typed=Leaf(component=:q,dimension=2,parameters=Dict(q.variables["ν"]=>Int32(1)))
+    typed=Leaf(component=:q,dimension=2,parameters=Dict(q.variables["ν"]=>Int32(1)),name=:equivalent_leaf)
     @test QD.intern_recipe!(w,typed,"typed")["id"]!=QD.intern_recipe!(w,left,"left")["id"]
-    defaults1=Leaf(component=:q,dimension=2,parameters=Dict(q.variables["ν"]=>1.))
-    defaults2=Leaf(component=:q,dimension=2,parameters=Dict(q.variables["ν"]=>2.))
+    defaults1=Leaf(component=:q,dimension=2,parameters=Dict(q.variables["ν"]=>1.),name=:defaults_leaf)
+    defaults2=Leaf(component=:q,dimension=2,parameters=Dict(q.variables["ν"]=>2.),name=:defaults_leaf)
     @test QD.intern_recipe!(w,defaults1,"defaults1")["id"]!=QD.intern_recipe!(w,defaults2,"defaults2")["id"]
     collision=QD.RecordWriter();id=QD.intern_recipe!(collision,recipe,"original")["id"]
     collision.recipes[id]=Dict("different"=>"canonical bytes")

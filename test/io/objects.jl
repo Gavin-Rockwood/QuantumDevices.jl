@@ -69,8 +69,25 @@ end
         @test get_gate(restored, :second).duration == 2.
         manifest = QD.YAML.load_file(joinpath(folder, "device.yaml"))
         @test length(manifest["gate_nodes"]) == 2
-        @test all(basename(dirname(path)) == "same" for path in values(manifest["gate_nodes"]))
+        @test Set(values(manifest["gate_nodes"])) == Set(["gates/alias/gate.yaml","gates/second/gate.yaml"])
         @test length(unique(collect(values(manifest["gate_nodes"])))) == 2
+        @test isfile(joinpath(folder,"gates","alias","gate.yaml"))
+        @test !isdir(joinpath(folder,"gates","first"))
+        @test !isdir(joinpath(folder,"gates","g1"))
+
+        nested = QuantumGate(:unrelated_name,GateRecipe(recipe;duration=3.))
+        add_gate!(device,(:CZ,:small_model),nested)
+        nested_folder = save(device;path=root,overwrite=true)
+        @test isfile(joinpath(nested_folder,"gates","CZ","small_model","gate.yaml"))
+        @test !isdir(joinpath(nested_folder,"gates","CZ","small_model","unrelated_name"))
+        @test get_gate(load_device(nested_folder),(:CZ,:small_model)).name === :unrelated_name
+
+        # Every occurrence is validated, even when an alias writes no new file.
+        add_gate!(device,Symbol("../outside"),first_gate)
+        @test_throws ArgumentError save(device;path=root,overwrite=true)
+        delete!(device.gates,Symbol("../outside"))
+        device.gates[Symbol("../group")] = Dict{Symbol,Union{Dict,QuantumGate}}()
+        @test_throws ArgumentError save(device;path=root,overwrite=true)
     end
 end
 

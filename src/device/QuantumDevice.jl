@@ -10,7 +10,14 @@ struct QuantumDevice{G<:AbstractDict}
     metadata::NamedTuple
     control_maps::Dict{Symbol,AbstractControlMap}
     gates::G
+    _recipe_index::RecipeIndex
 end
+
+# Preserve the former full positional constructor; the index is never persisted.
+QuantumDevice(name,components,interactions,recipes,operators,interactions_for,
+    interaction_components,metadata,control_maps,gates) =
+    QuantumDevice(name,components,interactions,recipes,operators,interactions_for,
+        interaction_components,metadata,control_maps,gates,RecipeIndex())
 
 function QuantumDevice(name; metadata = (;))
     registry = OperatorRegistry()

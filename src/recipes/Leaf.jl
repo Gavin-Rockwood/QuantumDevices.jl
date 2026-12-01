@@ -1,12 +1,22 @@
 """Diagonalize one component at a common generator dimension, with optional overrides."""
-Base.@kwdef struct Leaf{G <: AbstractDict, P <: AbstractDict, M <: AbstractDict} <: Recipe
+struct Leaf{G <: AbstractDict, P <: AbstractDict, M <: AbstractDict} <: Recipe
     component::Symbol
-    dimension::Union{Nothing, Int} = nothing
-    generators::G = Dict{OperatorRef, Function}()
-    parameters::P = Dict{Num, Number}()
-    control_maps::M = Dict{Symbol,AbstractControlMap}()
-    input_defaults::Union{Nothing,RecipeMap} = nothing
+    dimension::Union{Nothing, Int}
+    generators::G
+    parameters::P
+    control_maps::M
+    input_defaults::Union{Nothing,RecipeMap}
+    name::Symbol
 end
+
+function Leaf(;component,dimension=nothing,generators=Dict{OperatorRef,Function}(),
+    parameters=Dict{Num,Number}(),control_maps=Dict{Symbol,AbstractControlMap}(),
+    input_defaults=nothing,name=recipe_name())
+    return Leaf(component,dimension,generators,parameters,control_maps,input_defaults,recipe_name(name))
+end
+
+Leaf(component,dimension,generators,parameters,control_maps,input_defaults;name=recipe_name()) =
+    Leaf(component,dimension,generators,parameters,control_maps,input_defaults,recipe_name(name))
 
 Leaf(component,dimension,generators,parameters) = Leaf(component,dimension,generators,parameters,Dict{Symbol,AbstractControlMap}())
 

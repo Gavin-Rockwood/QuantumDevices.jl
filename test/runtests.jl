@@ -33,6 +33,7 @@ include("fixtures/device_bundles.jl")
     include("device/interactions.jl")
     include("device/parameter_inventory.jl")
     include("device/recipe_parameter_views.jl")
+    include("device/gate_registration.jl")
     include("control_maps.jl")
 
     # Captured definitions and numerical construction.
