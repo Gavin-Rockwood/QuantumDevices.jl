@@ -6,13 +6,17 @@
 # $$|g,0\rangle\xrightarrow{\pi_{ge}}|e,0\rangle
 # \xrightarrow{\pi_{ef}}|f,0\rangle\xrightarrow{\mathrm{sideband}}|g,1\rangle.$$
 #
-# This is the original tutorial's physical setup, migrated to Recipe, Control
-# and the current physical gate evolution. Charge-driven sidebands are discussed
+# The model uses Recipe, Control and physical gate evolution.
+# Charge-driven sidebands are discussed
 # in Huang et al., [Fast Sideband Control of a Weakly Coupled Multimode Bosonic
 # Memory](https://arxiv.org/abs/2503.10623), Section III and Supplement S7.
 # Normal docs builds execute only the waveform plot. To include calibration,
 # population and Floquet figures, build with `DOCS_RUN_TUTORIALS=true` (see below).
 # Historical fidelities are not reproduced as new results.
+#
+# Before starting: complete the [first rotation](../getting_started/quickstart.md),
+# then read [gate preparation](../user_guide/gate_recipes.md) and
+# [calibration](../user_guide/calibration.md).
 #
 # ## 1. Environment and execution
 #

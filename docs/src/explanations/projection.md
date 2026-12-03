@@ -1,5 +1,11 @@
 # Projection and model bases
 
+After [building a coupled model](../tutorials/coupled_models.md), distinguish its
+construction coordinates from energy eigenstates and retained states. This matters
+when compiling operator products or comparing independently rebuilt models.
+
+## Project a complete operator word
+
 Let P map a retained basis into a component's parent basis. A retained operator is
 
 ```math
@@ -39,6 +45,17 @@ This distinction applies to both idle and gate expressions. Individual
 `model.operators` are useful for measurements and inspection, but multiplying
 them is not a substitute for compiling a parent-space symbolic operator word.
 
+## Identify the coordinates
+
+```mermaid
+flowchart TD
+    accTitle: Construct a retained model basis
+    accDescr: Select upstream eigenvectors as a retained basis, project complete operator words into it, then diagonalize without changing stored coordinates.
+    parent["Upstream eigenvectors"] -->|select columns| basis["Retained basis P"]
+    basis -->|project complete words| H["Hamiltonian and operators"]
+    H -->|diagonalize| states["Eigenstates in those coordinates"]
+```
+
 Built-in transmon leaf operators stay in their charge construction basis. A
 composite explicitly selects eigenvector columns from each upstream model;
 these columns form `P`, and their tensor product defines its new construction
@@ -51,3 +68,7 @@ eigenvectors as its construction basis. It is naturally diagonal, preserving
 inherited labels and diagnostics without another solve. Changing physical inputs
 may change the selected upstream eigenvectors; compare physical observables or
 use explicit transports when comparing independently rebuilt bases.
+
+See [model reuse](model_reuse.md) for required cached complete products and
+[state transports](state_tracking.md#When-transports-are-needed) when the selected
+upstream basis changes between samples.

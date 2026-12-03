@@ -1,6 +1,10 @@
 # Physical and numerical conventions
 
-## Hamiltonian units
+Use these conventions when interpreting a [first rotation](../getting_started/quickstart.md),
+a coupled-model spectrum or a projected gate. They fix units, coordinates and
+what the reported gate loss measures.
+
+## [Hamiltonian units](@id Hamiltonian-units)
 
 All Hamiltonians and dimensional energy parameters use frequency units, `E/h`,
 in **cycles per unit time**, not angular frequency. With time in ns, use GHz.
@@ -10,34 +14,39 @@ The evolution convention is
 \frac{d}{dt}|\psi\rangle=-2\pi iH(t)|\psi\rangle.
 ```
 
-Pass frequencies directly to component constructors and gate coefficients.
-`make_hamiltonian` preserves frequency units by default, including the model's dressed eigenvalues.
-Built-in `evolve` supplies the `2π` conversion internally. When calling
-QuantumToolbox `sesolve` or `mesolve` directly, use
-`make_hamiltonian(model, gate; scalar=2pi)` to fold `2π` into the matrices, or supply
-`2π * H` yourself;
-Do not add another `2π` factor when using `evolve`.
+- Pass frequency-unit energies directly to constructors and gate coefficients.
+- `make_hamiltonian` preserves those units, including dressed eigenvalues.
+- Built-in `evolve` supplies `2π` internally.
+- Direct QuantumToolbox `sesolve`/`mesolve` calls need exactly one conversion:
+  use `make_hamiltonian(...; scalar=2pi)` or supply `2π * H` yourself.
 
 `make_qubit(name, ν)` uses `H=ν Z/2`; its splitting is `|ν|` in cycles per time.
 The first Pauli basis vector has Z eigenvalue +1. For positive `ν`, it is
 not the lower-energy state. Energy-level product labels are determined by local
 energy ordering and must not be substituted for computational basis indices.
 
-`Pulse(shape, f; phase=0)` mixes an I+iQ envelope as `I*cos(2π*f*t+phase)-Q*sin(2π*f*t+phase)`, with f in cycles/time and phase in radians.
-Its clock defaults to pulse-local time. `SineSquared(; duration=T)` is a single envelope lobe over the pulse duration.
-For flux-tunable transmons, `phi` is flux divided by the flux quantum and `ng` is
-charge offset in the constructor's Cooper-pair convention.
+- `Pulse(shape, f; phase=0)` mixes I+iQ as
+  `I*cos(2π*f*t+phase)-Q*sin(2π*f*t+phase)`. Frequency is cycles/time; phase is radians.
+- The default carrier clock is pulse-local time.
+- `SineSquared(; duration=T)` is one envelope lobe over T.
+- Flux-tunable transmon `phi` is flux divided by the flux quantum; `ng` uses the
+  constructor's Cooper-pair convention.
 
-## Tensor and frame conventions
+## [Tensor and frame conventions](@id Tensor-and-frame-conventions)
 
-Components `[a, b]` are ordered `a ⊗ b`. Gate targets and initial states must use
-that order and the model's retained dimensions. There is no automatic rotating
-frame or rotating-wave approximation. Explicit resonance analysis is available through
-`find_resonance`; it does not change the gate evolution frame. A drive is a Hamiltonian
-coefficient multiplying its specified operator; its amplitude need not equal the
-observable Rabi angular frequency without an operator normalization convention.
+- Automatic components `[a, b]` give tensor order `a ⊗ b`. Explicit grouped inputs
+  precede uncovered components; use the actual model input order.
+- Targets and initial states must share that order and the retained dimensions.
+- No rotating frame or rotating-wave approximation is automatic. `find_resonance`
+  analyzes a drive; it does not change the gate evolution frame.
+- Drive amplitude multiplies its specified operator. A Rabi frequency additionally
+  depends on that operator's normalization.
 
-## Gate metrics
+See [projection and bases](projection.md) before replacing energy labels with
+coordinate indices, or [state tracking](state_tracking.md) before comparing rebuilt
+models with changing retained bases.
+
+## [Gate metrics](@id Gate-metrics)
 
 For target and realized unitaries on a d-dimensional retained space,
 
@@ -53,16 +62,23 @@ The current `gate_infidelity(T,M)` uses the leakage-sensitive average loss
 1-\frac{\operatorname{Tr}(M^\dagger M)+|\operatorname{Tr}(T^\dagger M)|^2}{d(d+1)}.
 ```
 
-The target is unitary and input/output order is explicit. Projected columns are
-never normalized: their missing norm measures leakage. Relative phases count;
-a common global phase cancels. `gate_matrix(evolution)` returns the physical
-projected propagator, and `idle_phases(evolution)` reports reference idle phases
-without applying a frame correction. No automatic interaction-frame or virtual-Z
-compensation is performed. These are closed-system scores, not dissipative-channel fidelities.
+- T is unitary; M may contain leakage. Specify the input/output state order.
+- Missing projected-column norm measures leakage; columns are never renormalized.
+- Relative phases count. A common global phase cancels.
+- `gate_matrix` keeps physical phases; `idle_phases` reports reference idle phases
+  without applying compensation. No interaction-frame or virtual-Z correction is automatic.
+- These are closed-system scores, not dissipative-channel fidelities.
 
-## Numerical limits
+Population transfer for one input alone does not establish a coherent gate.
+See [evolution and superposition measurements](../user_guide/gates.md).
 
-Check local charge-cutoff convergence, retained-dimension convergence, state-tracking
-step density, and evolution tolerances independently. A good result on one check
-does not establish the others. Tracking confidence reflects continuity of sampled
-matches; it is not a physical uncertainty estimate.
+## [Numerical limits](@id Numerical-limits)
+
+Check these independently:
+
+- Local construction/charge cutoff and retained-state count.
+- State-tracking sample density and label stability.
+- Evolution solver tolerances and pulse boundaries.
+
+Passing one check does not establish the others. Tracking continuity diagnostics
+are not physical uncertainty estimates.

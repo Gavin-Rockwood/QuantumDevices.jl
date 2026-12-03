@@ -57,31 +57,46 @@ const PAGES = [
     "Home" => "index.md",
     "Getting started" => [
         "Installation and concepts" => "getting_started/overview.md",
-        "First model and gate" => "getting_started/quickstart.md",
+        "Your first qubit rotation" => "getting_started/quickstart.md",
         "Workflow diagrams" => "getting_started/workflow.md",
     ],
-    "User guide" => [
-        "Symbolic Hamiltonians" => "user_guide/symbolics.md",
-        "Components" => "user_guide/components.md",
-        "Models and truncation" => "user_guide/models.md",
-        "Pulses and flattops" => "user_guide/pulses.md",
-        "Gate recipes" => "user_guide/gate_recipes.md",
-        "Voltage control maps" => "user_guide/control_maps.md",
-        "Gates and evolution" => "user_guide/gates.md",
-        "Calibration" => "user_guide/calibration.md",
-        "Floquet and Stark shifts" => "user_guide/floquet.md",
-        "Parameter updates" => "user_guide/parameters.md",
-        "State tracking" => "user_guide/tracking.md",
-        "Interaction-ramp labels" => "user_guide/state_labeling.md",
-        "Persistence" => "user_guide/persistence.md",
-    ],
     "Tutorials" => [
+        "Build coupled models" => "tutorials/coupled_models.md",
         "Transmon–resonator control" => "tutorials/transmon_resonator_control.md",
         "Tunable coupler control" => "tutorials/tunable_coupler_control.md",
+    ],
+    "Usage Guide" => [
+        "Symbolics" => "user_guide/symbolics.md",
+        "Components" => "user_guide/components.md",
+        "Recipes" => "user_guide/recipes.md",
+        "Numerical Models" => [
+            "Build and inspect models" => "user_guide/models.md",
+            "Parameter updates" => "user_guide/parameters.md",
+        ],
+        "Gates" => [
+            "Overview and evolution" => "user_guide/gates.md",
+            "Gate recipes" => "user_guide/gate_recipes.md",
+            "Pulses and flattops" => "user_guide/pulses.md",
+            "Voltage control maps" => "user_guide/control_maps.md",
+            "Calibration" => "user_guide/calibration.md",
+        ],
+        "Devices" => [
+            "Device registries" => "user_guide/devices.md",
+            "Register and detach gates" => "user_guide/gate_ownership.md",
+        ],
+        "Analysis Tools" => [
+            "Choose an analysis" => "user_guide/analysis_tools.md",
+            "Floquet and Stark shifts" => "user_guide/floquet.md",
+            "State tracking" => "user_guide/tracking.md",
+            "Interaction-ramp labels" => "user_guide/state_labeling.md",
+        ],
+        "Saving and Loading" => "user_guide/persistence.md",
     ],
     "Technical explanations" => [
         "Conventions and metrics" => "explanations/conventions.md",
         "Projection and bases" => "explanations/projection.md",
+        "Reuse models and captures" => "explanations/model_reuse.md",
+        "State identity and tracking" => "explanations/state_tracking.md",
     ],
     "API reference" => [
         "Overview" => "resources/api.md",
@@ -100,6 +115,8 @@ const PAGES = [
 
 makedocs(;
     root = DOCS_ROOT,
+    # Keep generated page and example paths rooted in the selected build directory.
+    build = BUILD_ROOT,
     modules = [QuantumDevices],
     authors = "Gavin Rockwood",
     sitename = "QuantumDevices.jl",

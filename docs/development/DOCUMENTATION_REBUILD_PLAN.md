@@ -1,13 +1,99 @@
 # Documentation rebuild plan
 
-Status: proposed full-site migration, audited 2026-12-01. The local
-[documentation style guide](documentation-style/README.md) is the first delivered
-step; the site rebuild below remains to be implemented and verified. This is a
-documentation-only plan: no new public functions, dependencies or numerical
-behavior are required. The intended first reader is a physicist who knows basic
-Julia but not this package's internal architecture.
+Status: active-page authoring for phases 1–3 is implemented in the current
+change set. Normal execution and production build passed for the current
+revision; rendered checks passed within the recorded scope below.
+Audited 2026-12-01; no public APIs, dependencies or numerical behavior changed.
 
-## Scope and current audit
+Completed page groups:
+
+- **Phase 1:** first qubit rotation, coupled-model migration, landing/navigation
+  and concise workflow diagrams.
+- **Phase 2:** common model, component, symbolic, pulse, gate, calibration,
+  parameter, ownership, reuse and persistence tasks.
+- **Phase 3:** advanced maps, Floquet, tracking/labeling, shared explanations,
+  tutorial narratives, API/reference grouping and development guidance.
+
+The [scoped architecture and source audit](#existing-api-contracts-the-examples-must-demonstrate)
+records the existing contracts used by this rebuild. Active source/tests remain
+canonical; this is documentation authoring, not an API redesign.
+
+Intentional limits:
+
+- Full original-size tutorial evolution and calibration remain opt-in and have
+  not been executed for this rebuild. Small examples are validated separately.
+- Historical/unlisted files and backups are preserved. `version-unavailable 2.md`
+  is byte-identical to the active fallback and has no inbound links.
+- The spectral backup describes obsolete APIs; surviving contracts remain in
+  current docstrings. Historical cleanup is outside this change.
+- Original tutorial numerical code is unchanged from HEAD; only its narrative
+  was revised. Browser reflow was checked at increased device scale, not true zoom.
+
+Use brief explanations, small diagrams for relationships/workflows and bullets
+for keyword arguments. The [documentation style guide](documentation-style/README.md)
+provides the shared authoring contract.
+
+## Current diagram and navigation revision — 2026-12-02–03
+
+The current revision replaces abstract object chains with source-checked inputs,
+concrete calls and result/reuse branches. Workflow, pulse/control assembly, model
+reuse, calibration and analysis diagrams show what the reader can do next.
+The eight-section learning path below supersedes the earlier navigation grouping.
+These edits preserve physical examples and do not introduce a circuit API.
+
+The latest Recipes revision explains `dressing=true` versus `false` before use,
+shows `interactions=[...]` in the constructor as the main path, and presents
+post-construction mutation as optional. Its concrete coupled-subsystem example
+reduces four states to three and combines them with a two-state component to
+build six states. It explains aliases, tensor order, inherited versus added
+couplings, and the boundary between recipe composition and numerical build.
+Primary source review approved this revision.
+
+Current revision validation:
+
+- Normal Documenter rerun passed on the final source, including all five Recipes
+  example blocks and the six-state size assertion, Devices and other examples,
+  doctests, strict API coverage and cross-references.
+- Final VitePress production build passed.
+- Initial browser review found small diagram text and clipped multiline labels.
+  Narrower single-column diagrams address width; scoped Mermaid SVG paragraph
+  line-height/margin rules address clipping inherited from VitePress prose CSS.
+- Final browser review passed 176 checks across 22 pages at 360, 768 and 1280
+  CSS px in both themes, plus 640 CSS px with device scale 2 as a reflow
+  approximation. The results recorded no rendering errors, browser errors,
+  page overflow, broken images, SVG or foreignObject clipping, or diagram labels
+  below 14 CSS px.
+- Recipes, Components and Floquet screenshots were reviewed at 360 px in the
+  light theme and 1280 px in the dark theme, alongside the earlier workflow,
+  reuse and related figure reviews. Primary review also checked the final
+  Recipes mobile screenshot and source.
+- Validation is complete within this recorded scope. True browser 200% zoom was
+  not performed; the 640 px/device-scale check is an approximation, not a claim
+  of meeting that separate accessibility acceptance requirement.
+
+The earlier validation record below applies to the preceding content only; it
+does not certify this revision's diagrams, navigation or new pages.
+
+## Earlier validation record
+
+- Normal Documenter build passed in isolated `/tmp/qd-docs-review`: executed
+  examples, doctests, strict exported-API coverage and cross-references.
+- VitePress production build passed. Isolation preserved the user's live watcher.
+- First-rotation and coordinate-transport examples also ran separately.
+- Browser audit completed 152 checks across 19 pages, including all Mermaid
+  pages and common tasks: 360, 768, 1280 and 640 CSS px, both themes.
+- The 640 px checks used device scale 2 as a 200% reflow approximation;
+  actual browser zoom was not tested.
+- No page overflow, broken images or browser errors were found. Screenshots
+  were reviewed for workflow, reuse, models, state tracking and pulses.
+- The symbolics diagram was simplified after a small-label finding. All eight
+  follow-up checks passed with 16 px labels and no overflow, broken images,
+  clipping or browser errors; a 360 px light-theme screenshot confirmed legibility.
+  VitePress production was rebuilt successfully after the fix.
+- Local-link audit: 37 changed Markdown files and both navigation sources,
+  zero potential issues. `git diff --check` passed.
+
+## Scope and baseline audit
 
 The active architecture has two build paths: a captured `Recipe` is built into a
 `NumericalModel`; a `GateRecipe` adds controls and terms to a model definition and
@@ -18,8 +104,8 @@ parameterization and returns a candidate with optimizer status for validation.
 Active source and tests, rather than historical examples, define each contract. Readers
 need to learn why these boundaries help their calculation, not memorize types.
 
-The current `docs/make.jl` navigation puts a flat, broad user guide before the
-two advanced tutorials. Its “First model and gate” link opens a page titled
+Before this rebuild, `docs/make.jl` navigation puts a flat, broad user guide before the
+two advanced tutorials. Its “First model and gate” link opened a page titled
 “Build and compose recipes”: three transmons, nested recipes and retained-state
 choices appear before any gate evolution. The first workflow diagram combines
 multiple conceptual levels, while adjoining snippets assume `controls`, `terms`
@@ -33,7 +119,7 @@ first successful build/evolve/save tasks. Several diagrams combine object roles,
 operations and method signatures in large boxes. The existing embedded Mermaid
 pipeline is suitable; the authoring and rendered legibility need work.
 
-The current gates page already supplies a useful small zero-idle qubit X rotation
+The baseline gates page supplies a useful small zero-idle qubit X rotation
 and population interpretation. Reuse that verified source structure for the first
 tutorial rather than inventing a circuit API. Keep coupled-model examples for the
 next tutorial. Existing conventions and projection pages provide canonical
@@ -41,19 +127,20 @@ physical definitions; strengthen links instead of duplicating them everywhere.
 
 ## Target learning path and navigation
 
-1. **Start:** install, run one qubit rotation, interpret populations and fidelity.
-2. **Tutorials:** build a coupled model, then the two full physical workflows.
-3. **Task guides:** shape controls, evolve/inspect, update parameters, calibrate,
-   register/detach and save/load; advanced analysis follows the common tasks.
-4. **Explanations:** units, frames, bases/projection, ownership/reuse and tracking.
-5. **API reference:** exact supported signatures grouped by domain.
-6. **Development:** extensions, authoring and execution/build workflow.
+1. **Getting Started:** install, run one rotation, interpret its result.
+2. **Tutorials:** coupled models and complete physical workflows.
+3. **Usage Guide:** task-focused procedures for supported objects and functions.
+4. **Recipes:** capturing and composing model definitions.
+5. **Devices:** component registries and physical device assembly.
+6. **Analysis Tools:** spectra, state tracking and Floquet calculations.
+7. **Explanations:** physical conventions, projection and reuse contracts.
+8. **API Reference:** canonical signatures, including development/build interfaces.
 
 Keep existing useful URLs where possible. `user_guide/` may remain the physical
-directory while navigation calls it “Task guides”; a directory rename has no
+directory while navigation calls it “Usage Guide”; a directory rename has no
 reader benefit by itself. Tutorials and guides state prerequisites and finish
 with an interpreted result plus a next task. No page should require reading every
-previous task guide. The overview owns the short vocabulary: recipe (definition),
+previous usage guide. The overview owns the short vocabulary: recipe (definition),
 model (numerical Hamiltonian/states), gate recipe (physical control definition),
 prepared gate (captured reference model, controls and parameter values), result (recorded evolution
 or calibration outcome, qualified by kind).
@@ -167,7 +254,7 @@ and simplify workflow figures. Add task prerequisites and next links. Acceptance
 a first-time reader can build, evolve and interpret one result without hidden
 variables, internal cache knowledge, a long tutorial run or an invented API.
 
-### Phase 2 — common task guides
+### Phase 2 — common usage guides
 
 Rework models, components, symbols, pulses, gate recipes, evolution, calibration,
 parameter updates, gate ownership and persistence in workflow order. Keep basic

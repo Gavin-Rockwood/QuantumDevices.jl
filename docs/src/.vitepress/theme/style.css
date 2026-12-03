@@ -25,6 +25,9 @@
   --vp-button-brand-hover-bg: #2b855c;
 }
 .vp-doc { line-height: 1.75; }
+/* Match Mermaid's measured HTML labels after insertion into the document. */
+.vp-doc svg[id^="mermaid"] foreignObject { line-height: 1.5; }
+.vp-doc svg[id^="mermaid"] foreignObject p { margin: 0; line-height: inherit; }
 .vp-doc h2 { margin-top: 2.5rem; }
 .vp-doc table { width: 100%; }
 .vp-doc img { border-radius: 8px; background: #fff; }

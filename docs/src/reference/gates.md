@@ -1,5 +1,8 @@
 # Pulses, gates, and calibration
 
+Shape [pulses](../user_guide/pulses.md), [prepare a gate](../user_guide/gate_recipes.md),
+then [evolve](../user_guide/gates.md) or [calibrate](../user_guide/calibration.md).
+
 ## Timed controls and envelopes
 
 ```@docs
@@ -42,6 +45,11 @@ ControlInput
 GateRecipe
 PreparedGate
 check_endpoints
+```
+
+## Evolution and projected results
+
+```@docs
 GateEvolution
 evolve
 unitary

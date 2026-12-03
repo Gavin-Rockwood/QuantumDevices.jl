@@ -1,7 +1,8 @@
 # API reference
 
-The reference is generated from current source docstrings. Guides provide runnable
-workflows; these pages define signatures, defaults, return values, and constraints.
+Current source docstrings define signatures, defaults, results and constraints.
+For a runnable path, start with the [first rotation](../getting_started/quickstart.md)
+or choose a [workflow](../getting_started/workflow.md).
 
 ```@docs
 QuantumDevices

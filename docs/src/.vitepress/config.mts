@@ -30,7 +30,7 @@ export default withMermaid(defineConfig({
         text: 'From device Hamiltonians to calibrated gates',
         tagline: 'Build symbolic quantum-device models, retain the physics you need, and simulate controlled evolution in Julia.',
         actions: [
-          { theme: 'brand', text: 'Start building', link: '/getting_started/quickstart' },
+          { theme: 'brand', text: 'Run your first rotation', link: '/getting_started/quickstart' },
           { theme: 'alt', text: 'API reference', link: '/resources/api' },
         ],
       },
@@ -61,13 +61,25 @@ export default withMermaid(defineConfig({
     search: { provider: 'local', options: { detailedView: true } },
     nav: [
       { text: 'Start', link: '/getting_started/quickstart' },
-      { text: 'Guide', link: '/user_guide/models' },
-      { text: 'Tutorials', items: [
-        { text: 'Transmon–resonator control', link: '/tutorials/transmon_resonator_control' },
-        { text: 'Tunable coupler control', link: '/tutorials/tunable_coupler_control' },
+      { text: 'Usage Guide', items: [
+        { text: 'Symbolics', link: '/user_guide/symbolics' },
+        { text: 'Components', link: '/user_guide/components' },
+        { text: 'Recipes', link: '/user_guide/recipes' },
+        { text: 'Numerical Models', link: '/user_guide/models' },
+        { text: 'Gates', link: '/user_guide/gates' },
+        { text: 'Devices', link: '/user_guide/devices' },
+        { text: 'Analysis Tools', link: '/user_guide/analysis_tools' },
+        { text: 'Saving and Loading', link: '/user_guide/persistence' },
       ] },
       { text: 'API', link: '/resources/api' },
-      { text: 'Development', link: '/development/extensions' },
+      { text: 'More', items: [
+        { text: 'Tutorials', items: [
+          { text: 'Build coupled models', link: '/tutorials/coupled_models' },
+          { text: 'Transmon–resonator control', link: '/tutorials/transmon_resonator_control' },
+          { text: 'Tunable coupler control', link: '/tutorials/tunable_coupler_control' },
+        ] },
+        { text: 'Development', link: '/development/extensions' },
+      ] },
       { component: 'VersionPicker' },
     ],
     sidebar: 'REPLACE_ME_DOCUMENTER_VITEPRESS',

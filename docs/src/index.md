@@ -1,10 +1,23 @@
-QuantumDevices uses QuantumToolbox for quantum operators and evolution, and SciML
-for optimization. Start with the [quickstart](getting_started/quickstart.md), then
-follow the [model guide](user_guide/models.md) and [calibration tutorial](user_guide/calibration.md).
+QuantumDevices.jl models controlled quantum devices in Julia, from symbolic
+Hamiltonians to numerical evolution and calibrated gates. It uses QuantumToolbox
+for quantum operators and evolution, and SciML for optimization.
 
+Start with [installation and concepts](getting_started/overview.md), then run
+[your first qubit rotation](getting_started/quickstart.md). In a small two-level
+example you will build a controlled Hamiltonian, transfer population and check
+coherent gate quality. If you already know the workflow, use the
+[API reference](resources/api.md) to find exact contracts.
 
-Work through [gate evolution and trajectories](user_guide/gates.md), then apply
-the workflow in the [transmon–resonator](tutorials/transmon_resonator_control.md)
-and [tunable-coupler](tutorials/tunable_coupler_control.md) tutorials. Their full
-numerical source is runnable explicitly; documentation builds execute only small
-illustrations, not the expensive calibrations.
+Next, [build a coupled model](tutorials/coupled_models.md) or use the Usage Guide
+to [shape pulses](user_guide/pulses.md), [inspect evolution](user_guide/gates.md)
+and [fit controls](user_guide/calibration.md). The
+[transmon–resonator](tutorials/transmon_resonator_control.md) and
+[tunable-coupler](tutorials/tunable_coupler_control.md) tutorials develop larger
+physical workflows. Their full numerical runs are opt-in; normal documentation
+builds use small illustrations rather than expensive calibrations.
+
+The Usage Guide covers [symbolics](user_guide/symbolics.md),
+[components](user_guide/components.md), [recipes](user_guide/recipes.md),
+[numerical models](user_guide/models.md), [gates](user_guide/gates.md),
+[devices](user_guide/devices.md), [analysis tools](user_guide/analysis_tools.md)
+and [saving and loading](user_guide/persistence.md).

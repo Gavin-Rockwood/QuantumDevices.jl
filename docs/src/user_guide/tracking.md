@@ -28,60 +28,59 @@ axislegend(ax; position=:lt)
 fig
 ```
 
-Explicit `keys` can replace the default occupation tuples `(0,), (1,), ...`.
-`save_steps=:end` returns only the final step, while still tracking through all
-intermediate samples. Explicit step indices similarly select output, not execution.
+The curves follow overlap-matched branches through the avoided crossing, rather
+than assigning a new label by energy at every point. The example uses fixed Pauli
+coordinates, so no transport maps are needed.
 
-## Dressed states
+## Select outputs and matching
 
-Recipes use `(;)` to form product states and turn on each node's
-interaction along `trajectory`, default `x^3`, with 20 samples. Product keys such
-as `(0, 1)` describe local energy levels; `model.states(0, 1)` gives a final
-dressed ket and `model.energies(0, 1)` its energy. See [State labeling](state_labeling.md)
-for ramp options, saved histories, transports, and diagnostics.
+- `keys`: explicit unique labels; default `(0,), (1,), …`.
+- `other`: candidate-indexed histories reordered with the states. Finite real
+  `energies` enable energy-degeneracy diagnostics.
+- `save_steps`: `:all`, `:end`, or increasing one-based sample indices. All samples
+  are processed even when only a subset is saved.
+- `method=:quick`: best available candidate in reference order; candidate order
+  breaks ties. `:global` maximizes total squared overlap across assignments.
 
-The default `track_states(...; method=:quick)` visits references in tracked order
-and chooses the best still-available candidate, breaking ties by candidate order.
-`method=:global` instead maximizes total squared overlap across the one-to-one
-assignment. Use `(;method=:global)` to select it for a recipe ramp.
+Multiple saved samples have key rows and sample columns; one saved sample yields
+vectors. Selected kets are phase-aligned without changing inputs; auxiliary values
+are only reordered. See [tracking semantics](../explanations/state_tracking.md#Generic-tracking-and-saved-samples).
 
-`accuracy.cumulative_log_overlaps` stores the logarithm of the product of matched
-squared overlaps along the sampled path.
-It is step-size dependent and is not a posterior probability or a fidelity to a
-fixed reference state. Increase sampling density and check label stability, especially
-near small gaps. Degenerate subspaces have no unique eigenvector labeling; individual
-vectors can rotate even when the subspace itself varies smoothly.
+## Read continuity diagnostics
 
-Independent ramp diagonalizations can be batched per build with
-`build(device, recipe; dressed_threads=4, parameters=Dict())`. The same keyword
-is available when building a `GateRecipe` or `QuantumGate`, and when evolving a
-`QuantumGate` with a device. Launch Julia with `--threads=4` (or more); workers
-are capped by available default-pool threads and sample count.
-The default `dressed_threads=nothing` honors each node's recipe
-`dressing_options.thread_count` (default `1`). An explicit positive `Int`
-overrides that count throughout the tree, without enabling disabled dressing or
-changing saved recipes, drafts, captured definitions, or physical provenance.
-Tracking inherits the effective dressed count at each node by default
-(`tracking_threads=missing`). For example, `build(device, recipe; dressed_threads=4)`
-uses up to four workers for both stages; `build(device, recipe; dressed_threads=4,
-tracking_threads=2)` independently limits overlap work to two. Generic
-`track_states(history; tracking_threads=2)` enables the same execution option.
-Explicit tracking counts must be positive `Int` values.
+- `minimum_overlaps`: weakest squared overlap encountered along each path.
+- `cumulative_log_overlaps`: log of the product of matched squared overlaps.
+- `low_overlap`, `degenerate`, `ambiguous`: warnings to inspect the matching.
 
-Overlap matrices for adjacent column pairs are computed concurrently, followed
-by the matrices bridging those pairs. Assignment, phase alignment, and diagnostics
-are consumed in chronological order, preserving quick matching’s reference order
-and global matching’s ordered behavior. Bounded windows retain at most twice the
-worker count in reusable overlap matrices, plus the current selected-row matrix.
-Each active worker owns reusable packing matrices for the two candidate collections
-(and transported references when needed). Matrix multiplication writes overlaps
-in place; buffers are owned by task slots rather than Julia thread IDs, so task
-migration cannot share scratch storage. They do not retain dense overlaps for the
-whole history. The serial quick path continues
-to evaluate only available candidates. Parallel tracking evaluates dense pairwise
-overlaps, which can cost more time and memory for small histories or many unused
-candidates. Results are
-numerically equivalent within tolerance; individual vectors near degeneracy
-need not be identical. BLAS threading can compete with these tasks, so speedup
-depends on the workload and BLAS settings. This setting changes neither Julia
-nor BLAS thread settings.
+These are sampling-dependent continuity diagnostics, not probabilities that a
+label is correct or fidelities to a fixed state. Refine the path near small gaps;
+individual labels inside degenerate subspaces remain nonunique.
+
+## [Dressed states](@id Dressed-states)
+
+Recipes label product states by tracking each node's new interaction ramp.
+`model.states(0, 1)` returns a dressed ket; `model.energies(0, 1)` returns its
+energy. Follow [state labeling](state_labeling.md) for ramp options and lookups.
+
+## Choose execution workers
+
+Illustrative continuation for your existing device and model recipe:
+
+```julia
+model = build(device, recipe; dressed_threads=4, tracking_threads=2)
+```
+
+- Launch Julia with `--threads=4` or more.
+- `dressed_threads=nothing` honors each node's `dressing_options.thread_count`;
+  a positive `Int` overrides it for this build without changing captured recipes.
+- `tracking_threads=missing` inherits the effective dressed count. Supply a
+  positive `Int` to limit overlap workers independently.
+- Generic `track_states(history; tracking_threads=2)` uses the same worker option.
+
+The build settings also apply to gate builds and device-backed gate evolution.
+Workers are capped by available default-pool threads and sample count. They do not
+change Julia or BLAS thread settings; parallel dense overlaps can cost more for
+small histories. See [execution details](../explanations/state_tracking.md#Tracking-workers).
+
+Continue with [changing-coordinate transports](../explanations/state_tracking.md#When-transports-are-needed)
+only when successive samples use different physical basis vectors.

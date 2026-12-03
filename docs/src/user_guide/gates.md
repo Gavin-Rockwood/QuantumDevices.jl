@@ -1,37 +1,41 @@
 # Gates and evolution
 
-See the [workflow diagrams](../getting_started/workflow.md) for how this fits into
-the complete device-to-result workflow.
+Evolve a prepared gate and extract populations, ordered matrix entries and
+leakage. This task assumes [model construction](models.md) and
+[gate preparation](gate_recipes.md). For your first driven X rotation, use the
+[quickstart](../getting_started/quickstart.md).
 
-A pulse describes a coefficient; a `GateRecipe` says which physical variable it
-controls and which extra Hamiltonian terms it drives. Build the recipe against a
-device, evolve it, then project onto the states relevant to your gate.
+Use [gate recipes](gate_recipes.md) to prepare the physical definition,
+[pulses](pulses.md) to shape controls, [voltage control maps](control_maps.md)
+to convert applied signals, and [calibration](calibration.md) to fit controls.
+The example below focuses on evolution and interpretation.
 
-## A complete X rotation
+## [Evolve a relative phase](@id A-complete-X-rotation)
 
-Start with a zero-idle qubit so that the control alone determines the motion.
-With Hamiltonians in cycles per unit time, a constant `0.25 X` applied for one
-time unit produces `exp(-i π X/2) = -i X`. The global phase does not affect gate loss.
+Free qubit evolution makes phase conventions visible: a superposition moves to
+its orthogonal partner even though Pauli-basis populations stay constant. With
+`H = Z/2` GHz, a half-ns idle produces `diag(-i, i)` in Pauli basis order.
+The `duration` is explicit because this gate has no controls.
 
 ```@example gates
 using QuantumDevices, QuantumToolbox, CairoMakie
-import Symbolics
-device = QuantumDevice(:rotation)
-q = add_component!(device,make_qubit(:q;frequency=0.0))
-recipe = Recipe(device,[q])
-A = Symbolics.variable(:drive_amplitude)
-gate_model = draft(recipe)
-gate_model.overrides[A] = 0.
-drive = Interaction(:drive,A*gate_model.inputs.q.operators.x)
-pulse = Pulse(Constant(;duration=1.);amplitude=.25)
-definition = GateRecipe(gate_model;terms=[drive],controls=[Control(:drive,A,pulse)])
-prepared = build(device,definition)
-result = evolve(prepared;saveat=range(0,1;length=41),abstol=1e-9,reltol=1e-9)
+device = QuantumDevice(:phase_evolution)
+q = add_component!(device, make_qubit(:q; frequency=1.0))
+model_recipe = Recipe(device, [q])
+gate_recipe = GateRecipe(model_recipe; duration=0.5)
+prepared = build(device, gate_recipe)
+result = evolve(prepared; saveat=range(0, 0.5; length=41),
+    abstol=1e-9, reltol=1e-9)
 U = unitary(result)
-target = ComplexF64[0 1;1 0]
-@assert gate_infidelity(target,U) < 1e-7
-gate_infidelity(target,U)
+target = ComplexF64[-im 0; 0 im]
+@assert gate_infidelity(target, U) < 1e-7
+gate_infidelity(target, U)
 ```
+
+The infidelity is close to zero for the whole two-level propagator, including
+its relative phase. `unitary` uses the model construction coordinates. The default
+`gate_matrix(result)` instead uses energy-ordered reference eigenstates; for this
+positive-frequency Pauli qubit that order is reversed from Pauli basis indices.
 
 `evolve` supplies `2π` and merges pulse boundaries with solver stops. In a model
 with nonzero idle Hamiltonian its drift remains present; there is no automatic
@@ -40,16 +44,19 @@ output samples; integration boundaries are supplied separately by `pulse_tstops`
 
 ## Plot populations from the saved propagators
 
-For a full propagator, choose input and output kets when projecting. Each column
+Continuing the example above, choose the ordered superposition basis
+`[plus, minus]` for projection. Each column
 is the evolved input; rows correspond to your chosen output basis.
 
 ```@example gates
-basis_states = [basis(2,0),basis(2,1)]
+plus = (basis(2, 0) + basis(2, 1)) / sqrt(2)
+minus = (basis(2, 0) - basis(2, 1)) / sqrt(2)
+basis_states = [plus, minus]
 matrices = [gate_matrix(result;states=basis_states,step=i).data for i in eachindex(result.times)]
 ground = [abs2(M[1,1]) for M in matrices]
 excited = [abs2(M[2,1]) for M in matrices]
 fig = Figure(size=(700,320))
-ax = Axis(fig[1,1];xlabel="Time",ylabel="Population",title="A constant-drive X rotation")
+ax = Axis(fig[1,1];xlabel="Time",ylabel="Population",title="Relative phase from free evolution")
 lines!(ax,result.times,ground;label="Initial state",color=:gray,linestyle=:dash)
 lines!(ax,result.times,excited;label="Target state",color=:purple)
 axislegend(ax; position=:lt)
@@ -62,6 +69,17 @@ to act correctly on superpositions, which constrains relative phases. The defaul
 `gate_infidelity(target,M)` includes leakage and those relative phases, while
 ignoring a common global phase. See [conventions](../explanations/conventions.md).
 
+Common evolution and retrieval choices:
+
+- `states=nothing`: evolve the full identity; pass ordered kets or labels to save
+  only selected input columns while keeping full retained-space dynamics.
+- `saveat=nothing`: save the final duration; pass sample times to record a trace.
+  The final duration is always included.
+- `step=length(result.times)`: retrieve the final saved sample; use a saved index
+  for `unitary`, `gate_matrix` or `idle_phases` at an earlier sample.
+- `output_states=nothing`: project onto the input basis; supply ordered output
+  kets or labels for a different measurement basis.
+
 ## Evolve selected inputs
 
 For a larger device, integrate only the columns needed for your target instead
@@ -71,10 +89,14 @@ a smaller projected one.
 ```@example gates
 columns = evolve(prepared;states=basis_states,abstol=1e-9,reltol=1e-9)
 M = gate_matrix(columns)
-@assert gate_infidelity(target,M) < 1e-7
+projected_target = ComplexF64[0 -im; -im 0]
+@assert gate_infidelity(projected_target, M) < 1e-7
 leakage = 1 .- vec(sum(abs2,M.data;dims=1))
 (M.data,leakage)
 ```
+
+Here the matrix is in `[plus, minus]` order, so compare it to the target in
+that same basis rather than the Pauli-basis diagonal target above.
 
 A selected-column result has no `unitary(result)`; it contains only its recorded
 inputs. `gate_matrix` defaults to those same outputs, or accepts a distinct
@@ -104,35 +126,16 @@ Continue with [gate recipes](gate_recipes.md) for physical flux/microwave terms,
 [transmon–resonator](../tutorials/transmon_resonator_control.md) and
 [tunable-coupler](../tutorials/tunable_coupler_control.md) tutorials.
 
-## Register and share a model recipe
+## [Register and share a model recipe](@id Register-and-share-a-model-recipe)
 
-```julia
-gate = QuantumGate(:X, definition)
-add_gate!(device, gate)
-model_name = gate.recipe.model_recipe  # a Symbol in device.recipes
-fingerprint = device.recipes[model_name].hash
-independent = detach(device, gate)     # embeds the current model definition
-```
-
-Registration changes the supplied gate's working recipe to refer to a device
-recipe. An equivalent registered definition is reused; otherwise the embedded
-recipe's name is registered. A conflicting definition at that name is an error.
-A gate already referring to a name requires that name to exist. `replace_gate!`
-follows the same rules.
-Gate-only overrides become defaults on the added interactions, so distinct
-drives can share an idle recipe while retaining their own baselines. Registered
-gates resolve the shared definition as it exists in the device; previously
-prepared gates and calibration snapshots remain independent captures.
-
-The read-only `.hash` is a process-local fingerprint of the recipe's semantic
-content, excluding its name and scope identities,
-not a persistent identifier or proof of equivalence. Registration checks full
-equivalence after matching fingerprints. Draft edits produce a fresh fingerprint;
-custom functions compare by identity and are not executed for comparison.
-`detach` returns an independent copy without removing a registry entry or changing
-the original. See [saving and loading](persistence.md) for standalone bundles.
+Registration, named recipe sharing and independent copies now have a dedicated
+[working gate ownership task](gate_ownership.md). Registration mutates the device
+and supplied working gate; detachment returns a copy.
 
 ## Merge simultaneous gates
+
+For two already defined compatible working gates `gate_1` and `gate_2`, the
+following is illustrative (the gate definitions and `idle_model` are inputs):
 
 ```julia
 H = make_hamiltonian(idle_model, gate_1 + gate_2)
@@ -156,3 +159,5 @@ The merged duration is the longer source duration. Pulses retain their original
 delays, offsets, carrier clocks and shapes. The result captures both definitions
 independently of later source edits, and supports the ordinary build, evolution,
 projection and fidelity APIs. This operation does not concatenate gates in time.
+
+For independent bundles, continue to [save and load](persistence.md).

@@ -6,12 +6,16 @@ a useful calculation and understand its result before presenting the API's full
 range. The [project guide](../PROJECT_GUIDE.md) defines architecture and physical
 contracts; the [code-style guide](../code-style/README.md) remains authoritative
 for Julia formatting. The [rebuild plan](../DOCUMENTATION_REBUILD_PLAN.md) tracks
-the proposed site migration; this guide does not claim that migration is done.
+the site migration and validation status.
 
 ## Lessons from the reference sites
 
-These observations were reviewed on 2026-12-01. They inform our local choices;
-they do not imply that either project prescribes the rules below.
+The initial guide used selected published pages. A scoped repository-source
+review on 2026-12-01 subsequently checked build/navigation definitions, example
+sources and reference organization. The [review record](reference-review.md)
+lists exact paths, findings and limits. This is not a review of every file in
+either repository or the SciML ecosystem. Observations inform our local choices;
+only the SciMLStyle documentation section explicitly prescribes upstream style.
 
 | Reference | Useful observed pattern |
 | --- | --- |
@@ -19,9 +23,39 @@ they do not imply that either project prescribes the rules below.
 | [QuantumToolbox QuantumObject guide](https://qutip.org/QuantumToolbox.jl/stable/users_guide/QuantumObject/QuantumObject) | Motivate the object's role in quantum calculations, construct it, then inspect its printed representation within a scoped topic. |
 | [DifferentialEquations getting started](https://docs.sciml.ai/DiffEqDocs/stable/getting_started/) | Show a complete simple solve, then explain the problem, solve and inspection steps before increasing complexity. |
 | [SciML documentation style](https://docs.sciml.ai/SciMLStyle/stable/#Documentation) | Put complete, opinionated common-use tutorials before reference; separate advanced performance topics, keep example variables stable, document shared interfaces and use concise summaries. |
-| [SciML first simulation](https://docs.sciml.ai/Overview/stable/getting_started/first_simulation/) | Give the full code and plot, then break down the concepts step by step. |
+| [QuantumToolbox build/navigation source](https://github.com/qutip/QuantumToolbox.jl/blob/main/docs/make.jl) | Getting started precedes topic guides and a separately grouped API; executable examples and docstrings share the Documenter pipeline. |
+| [DiffEqDocs navigation source](https://github.com/SciML/DiffEqDocs.jl/blob/master/docs/pages.jl) | Getting started, tutorials, common interfaces and problem/solver references have distinct entry points. |
+
+Apply those separations to this package's smaller workflow. Do not copy either
+site's full hierarchy or dependencies. QuantumToolbox's brief example uses
+ordinary Julia fences and introduces GPU execution immediately afterward; our
+complete-example and opt-in execution rules below are deliberate local choices.
+DiffEqDocs assembles some API pages from installed solver packages; our canonical
+sources remain this repository's authored pages, Literate scripts and docstrings.
 
 ## Write for a task and a reader
+
+Keep text brief and straight to the point. Use short paragraphs and focused
+bullets; avoid walls of text. Favor simple diagrams for function relationships
+and workflows. Give each figure a short caption and enough text to understand
+the relationship when rendering is unavailable.
+
+Break down relevant keyword arguments in compact bullets:
+
+- `keyword=default`: meaning, units where applicable, and the effect of changing it.
+
+Show only the keywords needed for the task; link to reference for the full list.
+
+- Before an example first uses a nonobvious keyword such as `dressing`, briefly
+  explain its purpose, behavior, default and why the example chooses that value.
+  Naming an internal mechanism alone does not explain the choice.
+- Show ordinary constructor capabilities directly, such as `interactions=[...]`
+  in `Recipe`, before optional post-construction mutation. Examples and diagrams
+  must not imply that a helper or mutation step is required when it is optional.
+- Explain composition or reduction with a concrete before/after example: name
+  the inputs and retained dimensions, distinguish inherited from added physics,
+  and show where `build` produces a numerical model. A signature list or abstract
+  diagram alone does not explain what the composition accomplishes.
 
 At the top of each page, state the physical question, the expected result and
 prerequisites. Explain why the next object is needed before explaining its fields.
@@ -34,11 +68,11 @@ Give each page one primary job:
 | Kind | Reader's question | Required shape |
 | --- | --- | --- |
 | Tutorial | How do I complete my first calculation? | Small complete example, visible result, explanation in execution order, next task |
-| Task guide | How do I change or accomplish this? | Prerequisites, shortest supported procedure, interpreted result, relevant alternatives |
+| Usage Guide | How do I change or accomplish this? | Prerequisites, shortest supported procedure, interpreted result, relevant alternatives |
 | Explanation | Why does the method or convention work this way? | Physical motivation, assumptions, equations/diagrams, implications and links to tasks |
 | Reference | What is this API's contract? | Signature, meaning, inputs, outputs, units, mutation, restrictions and cross-references |
 
-Keep task guides organized around actions: build a coupled model, shape a pulse,
+Keep usage guides organized around actions: build a coupled model, shape a pulse,
 evolve selected inputs, fit a control, save a gate. Move derivations and exhaustive
 options to linked explanation/reference pages. Present a useful default path
 before alternatives; place a caveat before code only when it prevents a likely
@@ -58,7 +92,7 @@ promise a circuit abstraction or convenience API the package does not implement.
 5. Link to the next task and canonical contracts/reference.
 
 Use headings the reader can predict, descriptive links and concise paragraphs.
-Use tables to compare choices and lists for actual steps. Avoid opening with
+Use tables to compare choices and bullets for steps or keyword arguments. Avoid opening with
 ownership internals, a catalogue of keyword arguments or a site-wide diagram.
 An output must answer the page's question: explain what the plotted lines,
 matrix entries, fitted values or loss mean, including what they do not establish.
@@ -117,22 +151,33 @@ for rendered review:
 
 - Aim for 3–6 nodes; split diagrams above 8 nodes unless the rendered result is
   demonstrably clearer. Limit labels to roughly two short lines.
-- Use short noun phrases for objects and verb phrases for transitions. Do not
-  combine an object's definition, API signature and side effects in one box.
+- Name concrete objects and short calls. Do not combine an object's definition,
+  full API signature and side effects in one box.
 - Show one kind of relationship at a time: data flow, ownership or reuse.
   Separate unrelated subgraphs into independent figures.
-- Put exact method calls and keyword arguments in nearby code, with shared names
-  connecting that code to the diagram. Avoid escaped method syntax in nodes.
+- Show concise supported calls in diagrams when they explain an action. Keep full
+  signatures and keyword details in nearby code, using the same variable names.
+  Avoid escaped method syntax in nodes.
 - Prefer a vertical flow for narrow screens. Avoid dense cross-links, long edge
   labels, decorative nodes and custom fixed font sizes that shrink the figure.
 - Use theme-compatible colors and visible edges. Color never carries the sole
   meaning of a distinction.
 
-A first workflow could show **Gate definition → Prepared gate → Evolution result**,
-with edges labelled **build** and **evolve**. Explain device inputs
-and the numerical reference model in the accompanying example, or a separate
-figure if those relationships are the actual question. Do not imply a recipe
-can be evolved directly or that a result changes when its source is edited.
+Show what the reader can do with an object and where its inputs come from.
+Use concrete calls and useful branches: for example, a `NumericalModel` supplies
+`state(model, label)` and `model.spectrum`, or enters
+`make_hamiltonian(model, gate_recipe)` for compatible control reuse. A sequence
+of abstract nouns such as “definition → preparation → result” does not explain
+those choices. Connect a pulse to its `Control` target and `GateRecipe`, and
+connect a `GateEvolution` to the retrieval functions the reader needs.
+
+Keep calls short and use line breaks; put full signatures and keyword details
+in nearby code or bullets. Include required device context in build labels.
+Check each displayed call against source: `validate_calibration(result)` is a
+real operation; an invented `validate(result)` is not. Split construction,
+runtime evaluation, ownership and reuse into separate figures when their edges
+would be ambiguous. Do not imply a recipe can be evolved directly or that a
+result changes when its source is edited.
 
 Acceptance requires inspecting the actual rendered site at 360, 768 and 1280 CSS
 pixel viewport widths, in light and dark themes, at normal browser zoom. Also
@@ -153,7 +198,11 @@ mutation/ownership and important failure conditions. Show a tiny example when
 the signature cannot convey the contract. Shared generic interfaces should have
 one conceptual explanation with links to type-specific differences.
 
-Render each documented export in its canonical reference block. Task guides
+Prefer supported accessors over enumerating implementation fields. Describe a
+field as public only when its implementation/docstring establishes that contract;
+printed object output alone does not establish a stable field API.
+
+Render each documented export in its canonical reference block. Usage Guides
 link to it rather than copying full keyword lists. Link internally using stable
 anchors; preserve redirects or small migration stubs when relocating pages.
 Keep a terminology table in the conceptual overview, and reuse those definitions

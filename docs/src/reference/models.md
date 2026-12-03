@@ -1,5 +1,10 @@
 # Components and models
 
+Build a [model](../user_guide/models.md), then consult these contracts.
+See [basis and unit conventions](../explanations/conventions.md).
+
+## Component declarations
+
 ```@docs
 Component
 make_qubit
@@ -7,12 +12,22 @@ make_resonator
 make_transmon
 make_flux_tunable_transmon
 apply_correction
+```
+
+## Device registration
+
+```@docs
 OperatorRegistry
 get_operators
 get_components
 QuantumDevice
 add_component!
 add_interaction!
+```
+
+## Captured model definitions
+
+```@docs
 Recipe
 Leaf
 Combine
@@ -22,6 +37,11 @@ draft
 graph
 add_recipe!
 replace_recipe!
+```
+
+## Numerical models and states
+
+```@docs
 NumericalModel
 build
 states
@@ -30,31 +50,34 @@ state
 stateenergy
 ```
 
-`get_hamiltonian(device, recipe)` and `get_hamiltonian(model)` return the physical symbolic Hamiltonian;
-`make_hamiltonian(model[, free_parameters])`, `make_hamiltonian(prepared)`, and
-`make_hamiltonian(model, gate)` return a `QuantumObject` or `QobjEvo`.
-With `remove_vacuum=true`, these numerical overloads subtract the model's fixed
-reference all-zero occupation energy times identity before `scalar` scaling.
-Untracked models use their lowest reference eigenenergy; tracked reductions
-missing the vacuum label throw. This is a constant global energy-origin choice,
-not an instantaneous ground-state calculation or reference-Hamiltonian inverse.
-Stored `model.H` and caches remain unchanged, and evolution/calibration defaults
-retain physical phases.
+## Hamiltonians and runtime inputs
 
-`model.H` is the stored numerical reference. `get_hamiltonian` is symbolic;
-use `make_hamiltonian` to copy, compile, scale, or shift a numerical Hamiltonian.
+- `get_hamiltonian(device, recipe)` and `get_hamiltonian(model)` return the
+  physical symbolic Hamiltonian.
+- `model.H` is the stored numerical reference. Use `make_hamiltonian` to copy,
+  compile, scale or shift a numerical Hamiltonian; it returns `QuantumObject`
+  or `QobjEvo` for model, prepared-gate and model-plus-gate overloads.
+- `remove_vacuum=true` subtracts the fixed reference all-zero occupation energy
+  times identity, before `scalar` scaling. Untracked models use the lowest
+  reference eigenenergy; tracked reductions without a vacuum label throw.
+- This shift changes the global energy origin. It does not compute an
+  instantaneous ground state or apply a reference-Hamiltonian inverse.
+  Stored `model.H` and caches remain unchanged; evolution/calibration defaults
+  retain physical phases.
 
-For model free inputs, select symbolic variables or full names from
-`model.variables`, for example `make_hamiltonian(model, ["flux_q1", "flux_c"])`.
-Each selector is also its runtime dictionary key: string selectors read
-`p["flux_q1"]`, and symbolic selectors read `p[flux_q1]`. Mixed selectors are
-supported. Each input may appear only once, including across its string and
-symbolic forms. With `auto_time_dependence=true`, dictionary entries are functions
-of time; with `false`, they are numerical values. Gate pulse-path selectors keep
-their existing meaning.
+Select free inputs by symbolic variables or full names from `model.variables`,
+for example `make_hamiltonian(model, ["flux_q1", "flux_c"])`.
 
-`recipe.parameters`, `model.parameters`, and `model.recipe.parameters` return flat
-full-name-to-effective-value snapshots. Unresolved recipe inputs have value `missing`.
-Use `recipe.overrides` for editable symbolic assignments and
-`model.resolved_parameters` for immutable symbol-keyed build values.
-`device.parameters` retains its grouped value-and-location inventory.
+- String selectors read `p["flux_q1"]`; symbolic selectors read `p[flux_q1]`.
+- Mixed selectors are supported. Select each input once, including its aliases.
+- `auto_time_dependence=true`: runtime dictionary entries are functions of time.
+- `auto_time_dependence=false`: entries are numerical values.
+- Gate pulse-path selectors retain their existing meaning.
+
+## Parameter views
+
+- `recipe.parameters`, `model.parameters` and `model.recipe.parameters`: flat
+  full-name-to-effective-value snapshots; unresolved recipe inputs are `missing`.
+- `recipe.overrides`: editable symbolic assignments.
+- `model.resolved_parameters`: immutable symbol-keyed build values.
+- `device.parameters`: grouped value-and-location inventory.

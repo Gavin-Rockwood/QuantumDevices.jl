@@ -1,51 +1,60 @@
 # Parameter values and pulse updates
 
-Physical scalar parameters are actual Symbolics.jl variables. A component exposes
-local aliases through `q.variables`, while `q.parameters` stores numerical idle
-values. For example, `q.variables["EC"]` is a symbolic variable and
-`q.parameters["EC"]` is its idle charging energy. Composite scalar
-expressions can appear in Hamiltonian coefficients. Component declaration maps
-use local string keys; physical-default and override maps use atomic variables.
-Values must be finite concrete numbers.
+Rebuild at a new operating point or edit a pulse through a physical path.
+Start with [model construction](models.md); this complete example changes a
+transmon's charging energy in GHz while preserving its idle declaration.
 
-```julia
-recipe = Recipe(device,[q]; parameters=Dict(q.variables["EC"]=>0.26))
-model = build(device,recipe; parameters=Dict(q.variables["EC"]=>0.27))
+## Set a physical operating point
+
+```@example physical_parameters
+using QuantumDevices
+device = QuantumDevice(:operating_point)
+q = add_component!(device, make_transmon(:q, 0.25, 18; dimension=7))
+recipe = Recipe(device, [q]; states=Dict(q=>0:2),
+    parameters=Dict(q.variables["EC"]=>0.26))
+model = build(device, recipe; parameters=Dict(q.variables["EC"]=>0.27))
 @assert model.parameters[string(q.variables["EC"])] == 0.27
+@assert q.parameters["EC"] == 0.25
+model.parameters[string(q.variables["EC"])]
 ```
 
-Build overrides take precedence over downstream recipe overrides, which take
-precedence over upstream recipes and idle defaults. Shared variables must have
-consistent declared idle values and resolved upstream values. Overrides never
-alter the component's idle dictionary. The default component suffix keeps identical local aliases distinct. Explicit
-shared suffixes or `subscript=nothing` can intentionally share variables.
+The model uses 0.27 GHz; the component keeps its 0.25-GHz idle value.
+A new build updates its spectrum/basis, leaving earlier numerical models intact.
 
-`make_hamiltonian(model,[q.variables["EC"]])` reads runtime `p[q.variables["EC"]](t)`, or
-`p[q.variables["EC"]]` with `auto_time_dependence=false`. Controls likewise target the
-variable directly: `Control(:flux,q.variables["flux"],pulse)`. Control pulses replace
-the complete value, including their explicitly chosen baseline offset.
+Assignment rules:
+
+- Build overrides take precedence over downstream recipe assignments, upstream
+  recipes and captured idle defaults, in that order.
+- Override keys are atomic Symbolics variables; component-local maps use strings.
+  Values are finite concrete numbers, with consistent shared idle/upstream values.
+- Default component suffixes distinguish identical aliases; explicit suffixes or
+  `subscript=nothing` can share identities. See [symbolic identities](symbolics.md).
+- `make_hamiltonian(model, [variable])` reads `p[variable](t)`;
+  `auto_time_dependence=false` reads `p[variable]` in a fixed basis.
+- Controls target the actual variable and replace its complete value, including
+  the explicitly selected pulse baseline.
 
 ## Editing saved recipes
 
-Register a recipe with `add_recipe!` to capture its inputs, parameter overrides,
-and local interactions. `draft(saved)` returns an independent editable tree:
+Continue the example: register a capture, draft an independent tree and change EC.
 
-```julia
+```@example physical_parameters
+add_recipe!(device, :saved, recipe)
+saved = device.recipes[:saved]
 trial = draft(saved)
 trial.overrides[q.variables["EC"]] = 0.28
 candidate = build(device,trial)
+@assert model.parameters[string(q.variables["EC"])] == 0.27
+candidate.parameters[string(q.variables["EC"])]
 ```
 
-Snapshots and physical calibration contexts preserve aliases, parameter maps, and
-symbolic name equality independently of later edits. Arbitrary callable captured
-external state remains outside that snapshot boundary.
+The candidate uses 0.28 GHz while the earlier model keeps 0.27 GHz.
+Captures preserve aliases/maps/identities, excluding external mutable closure
+state. See [registration and detachment](gate_ownership.md).
 
 ## Pulse paths
 
-`parameters(pulse)` returns a cached flat `NamedTuple` of physical values, keyed by
-symbols such as `Symbol("amplitude")`, `Symbol("carrier/frequency")`, and
-`Symbol("envelope/sigma")`. Gate controls prefix paths with their control names,
-for example `"drive/amplitude"`.
+This standalone example changes amplitude without changing the original pulse:
 
 ```@example parameters
 using QuantumDevices
@@ -56,65 +65,67 @@ updated = setpath(pulse,"amplitude",0.4)
 parameters(updated)
 ```
 
-Paths use `/` separators and one-based indices. `setpath` copies the edited path
-and rebuilds immutable structures; unchanged branches may remain shared. Use
-`calibration_parameters` for selectable finite real optimization values, returned
-as a flat path-to-`(path, value)` discovery map. Physical
-Symbolics parameter maps are separate from this structural pulse-path interface.
+- `parameters(pulse)`: cached flat `NamedTuple`, with keys such as
+  `Symbol("amplitude")`, `Symbol("carrier/frequency")`, `Symbol("envelope/sigma")`.
+- Gate controls prefix names, e.g. `"drive/amplitude"`; paths use `/` and
+  one-based indices.
+- `setpath` copies/rebuilds the edited path; unchanged branches may remain shared.
+- `calibration_parameters`: selectable finite real fields as
+  `path => (path, value)`. This structural interface differs from physical
+  Symbolics parameter maps; see [calibration](calibration.md).
 
 ## Inspecting recipe and model inputs
 
-`recipe.parameters` and `model.parameters` are independent, flat read snapshots
-indexed by full symbolic names. For example, `idle_recipe.parameters["EJmax_q2"]`
-returns the effective input value. Unassigned recipe inputs return `missing`;
-built model inputs contain their resolved numerical values. Conflicting values
-within a recipe raise an error. Both `.variables` maps use those same names and
-return the corresponding symbolic variables.
-
-Edit `recipe.overrides[variable]` to assign an explicit input on a draft.
-`model.resolved_parameters` and `model.recipe.resolved_parameters` expose the
-immutable, symbol-keyed scalar build values. Component idle values are captured
-with recipe inputs, so later component edits do not change an existing recipe.
+- `.parameters`: independent full-symbolic-name read snapshots; unresolved recipe
+  values are `missing`, built values are numerical. Conflicts within one root fail.
+- `.variables`: the same full names mapped to actual variables.
+- `recipe.overrides[variable]`: explicit assignment on an editable draft.
+- `model.resolved_parameters`, `model.recipe.resolved_parameters`: immutable maps
+  keyed by atomic scalar variables, containing build values.
+- Recipe inputs capture component idle values; later component edits change no
+  existing recipe.
 
 ## Inspecting device inputs
 
-`device.variables` is a fresh dictionary from full symbolic names such as
-`"EC_q1"` to atomic `Num` variables. `device.parameters` has the same keys;
-each value is a dictionary grouping effective input values by their locations:
+Continue the registered-transmon example to inspect every use of EC:
 
-```julia
-device.parameters["EC_q1"] # e.g. Dict(0.26 => [(source=:recipe, path=(:pair,), node=(:q1,))])
+```@example physical_parameters
+device.parameters[string(q.variables["EC"])]
 ```
 
-Locations identify the source category, repository path and recipe input path.
-An unresolved use is grouped under `missing`; a declaration unused by any
-inventoried root has an empty dictionary. Registered recipes, gates and supported
-historical snapshots contribute usages independently. Captured historical values
-are authoritative for those snapshots. Both views are independent read snapshots:
-editing their dictionaries or location vectors does not change the device.
+- `device.variables`: fresh full-name → atomic-variable dictionary.
+- `device.parameters`: matching names → value groups with `(source, path, node)`
+  locations, identifying source category, repository and recipe-input paths.
+- Unresolved uses group under `missing`; unused declarations have empty maps.
+  Recipes, gates and supported histories contribute independently, with historical
+  captures authoritative for their own values.
+- Editing returned dictionaries/location vectors changes no device data.
+- Gate-only values belong on an embedded model-recipe draft, preserving the shared
+  base model. A runtime control does not supply a missing static reference value.
 
-Component idle defaults remain on components. Interactions declare expressions,
-symbols, and optional defaults. Recipe parameters and build overrides select
-operating values. To
-change a saved definition, edit a draft and register or replace it deliberately.
-For a gate-only scalar, put its value in the gate's embedded model recipe draft,
-leaving the registered base model unchanged. A missing static reference value
-remains missing even if a control replaces that coefficient at runtime.
+A standalone example declares a coupling default directly on an interaction:
 
-
-Interaction declarations may provide numerical defaults directly:
-
-```julia
-coupling = Interaction(:coupling, g * q1.operators["x"] * q2.operators["x"], Dict(g => 0.02))
+```@example parameter_defaults
+using QuantumDevices
+import Symbolics
+device = QuantumDevice(:coupling_defaults)
+q1 = add_component!(device, make_qubit(:q1; frequency=1.0))
+q2 = add_component!(device, make_qubit(:q2; frequency=1.2))
+g = Symbolics.variable(:coupling_strength)
+coupling = Interaction(:coupling,
+    g * q1.operators["x"] * q2.operators["x"], Dict(g => 0.02))
 add_interaction!(device, coupling)
-device.defaults[string(g)] # 0.02
+device.defaults[string(g)]
 ```
 
-`device.defaults` combines registered component idle values and interaction defaults,
-indexed by full symbolic names. Unassigned inputs appear as `missing`; conflicting
-concrete declarations for the same symbol are rejected. This read snapshot is
-separate from `device.parameters`, which groups recipe usages by resolved value.
-Recipes look up each symbolic input by its full name in `device.defaults` and
-capture the available interaction defaults when constructed, so later declaration edits
-do not change existing recipes. Recipe overrides and explicit build parameters
-take precedence over these captured defaults.
+The output is 0.02 GHz. `device.defaults` is a derived read snapshot of component
+idle values and interaction defaults, separate from resolved usage inventory.
+
+- Full-name keys map to concrete values or `missing`; conflicting declarations fail.
+- Recipe construction captures available defaults by full symbolic name; later
+  declaration edits change no existing recipe.
+- Recipe/build assignments override captured defaults. To change a saved
+  definition, edit a draft and deliberately register or replace it.
+
+Next, [register working definitions](gate_ownership.md) or
+[fit pulse coordinates](calibration.md).

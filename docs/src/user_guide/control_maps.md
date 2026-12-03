@@ -1,11 +1,28 @@
 # Voltage controls and static maps
 
-A voltage-defined gate evaluates its pulse in volts, converts the voltage through
-a captured static map to absolute normalized flux `Phi/Phi0`, and evaluates the
-existing nonlinear Hamiltonian expression at that flux. Model reference flux
-and waveform voltage baseline are independent choices.
+After [preparing a gate](gate_recipes.md), drive a flux-tunable component with a
+waveform specified in volts. A static map converts volts to absolute normalized
+flux `Phi/Phi0`; the Hamiltonian then evaluates its nonlinear flux dependence.
 
-```julia
+```mermaid
+flowchart TD
+    accTitle: Convert voltage controls to a physical Hamiltonian
+    accDescr: Put a voltage pulse and ControlInput in a Control, build its GateRecipe with a captured static map, and compile the PreparedGate to a Hamiltonian whose runtime evaluation converts voltage to flux.
+    pulse["Pulse + ControlInput"] --> control["Control(name, input, pulse)"]
+    control --> gate["GateRecipe<br/>Recipe captures registered map"]
+    gate --> prepared["build(device, gate)<br/>PreparedGate"]
+    prepared --> H["make_hamiltonian(prepared)<br/>QobjEvo"]
+    H --> value["H(params, t)<br/>voltage → absolute flux → matrix"]
+```
+
+## Prepare a voltage-defined gate
+
+This complete example inspects `H(t)` at 0.5 ns with a runtime pulse amplitude of
+0.15 V. It builds a model but does not evolve it.
+
+```@example control_maps
+using QuantumDevices
+
 q = make_flux_tunable_transmon(:q, 0.25, 12.0; dimension=15, flux=0.1)
 device = QuantumDevice(:experiment)
 add_component!(device, q)
@@ -20,16 +37,28 @@ H = make_hamiltonian(prepared; free_parameters=["bias/amplitude"])
 H(Dict("bias/amplitude"=>0.15), 0.5)
 ```
 
-`Recipe(...; control_maps=:auto)` captures eligible registry maps whose complete
-output axes belong to selected components. Explicit `control_maps=[map]` or
-`[:registered_name]` selects local additions or overrides. Upstream snapshots
-retain their calibration; registry replacement affects subsequently constructed
-recipes. Empty selection inherits upstream maps without registry additions.
-`Recipe(device, upstream; ...)` creates a downstream recipe node. To attach a map
-to the same physical endpoint, edit `draft(upstream).control_maps` as shown below.
-`draft(recipe).control_maps` is editable. Captured maps appear at
-`model.control_maps`; they never become physical defaults or optimization paths.
-A gate's endpoint map is authoritative when reusing a physically compatible model.
+- `gain=0.4`: normalized flux per volt; `offset=0.02`: absolute flux offset.
+- Pulse `amplitude` and `offset` are volts. Their baseline is independent of the
+  model's reference flux.
+- `free_parameters=["bias/amplitude"]`: expose the pulse amplitude at runtime.
+
+The displayed matrix is a frequency-unit Hamiltonian, not a measured transition
+or a propagated gate. See [units](../explanations/conventions.md#Hamiltonian-units).
+
+### Capture and select maps
+
+- `control_maps=:auto` captures eligible registry maps whose complete output axes
+  belong to selected components.
+- `control_maps=[map]` or `[:registered_name]` adds or overrides selected maps.
+- An empty selection inherits upstream maps without registry additions.
+- Edit `draft(upstream).control_maps` to attach a map at the same endpoint;
+  `Recipe(device, upstream; ...)` instead creates a downstream node.
+
+Upstream snapshots keep their calibration; registry replacement affects later
+recipes. Captured maps appear at `model.control_maps`, not as physical defaults or
+optimization paths. A gate's endpoint map governs compatible model reuse.
+
+### Require physical voltages
 
 Offsets in every mapped pulse, including nested sequences, must be explicit finite
 real voltages. Known complex envelopes (DRAG, complex interpolation samples, or
@@ -41,27 +70,38 @@ Outside its active window the pulse's numeric voltage offset still
 passes through the map. It need not reproduce the reference model flux.
 `check_endpoints(prepared)` checks physical outputs against reference values.
 
-For crosstalk use ordered `inputs`, `outputs`, a matrix `response`, and an output
-`offset` vector. Rectangular and singular maps support forward evaluation. Each
-selected map requires one control per input; hold an input with an ordinary
-constant pulse. Direct physical controls and selected maps cannot overlap physical
-outputs; two selected maps cannot overlap outputs either. Alternative maps may
-coexist in a recipe until selected by controls.
+### Include crosstalk
 
-```julia
+- `inputs` and `outputs` set the axis order; `response` is the voltage-to-flux
+  matrix and `offset` is the output flux vector.
+- Rectangular/singular maps support forward evaluation. Supply one control per
+  input, using a constant pulse to hold an input fixed.
+- Selected maps cannot overlap physical outputs with each other or direct
+  controls. Alternative maps may coexist until selected.
+
+This standalone example evaluates two voltage inputs without building a model:
+
+```@example control_map_crosstalk
+using QuantumDevices
+q1 = make_flux_tunable_transmon(:q1, 0.25, 12.0; dimension=15)
+q2 = make_flux_tunable_transmon(:q2, 0.25, 12.0; dimension=15)
 map = AffineControlMap(:cross; inputs=(:left, :right),
     outputs=(q1.variables["flux"], q2.variables["flux"]),
     response=[0.4 0.03; -0.02 0.5], offset=[0.02, 0.01])
 map_values(map, (0.1, 0.2)) # Ordered absolute flux tuple
 ```
 
-Affine bounds are optional declared domains: `input_bounds` and `output_bounds`
-contain ordered `(lower, upper)` pairs, or one pair for the scalar constructor.
-`map_values` does not enforce affine bounds. `check_control_map(map, voltages)`
-checks one point and throws on a failure. `control_map_diagnostics(gate, model;
-times, params=nothing)` reports sampled input/output values and domain failures.
-Finite samples cannot guarantee bounds over a continuous waveform. Values are
-never clipped.
+The tuple is approximately `(0.066, 0.108)` in normalized flux, in the declared
+output order. These are absolute physical setpoints, not voltage corrections.
+
+### Check domains
+
+- `input_bounds` and `output_bounds`: ordered `(lower, upper)` pairs; the scalar
+  constructor accepts one pair. They declare domains without clipping values.
+- `map_values` evaluates without enforcing affine bounds.
+- `check_control_map(map, voltages)` checks one point and errors on failure.
+- `control_map_diagnostics(gate, model; times, params=nothing)` reports sampled
+  values and domain failures; finite samples do not guarantee continuous bounds.
 
 ## Measured frequency to flux
 
@@ -69,6 +109,10 @@ Use the measured transition in the selected recipe model, including its coupled
 components and approximation. The measurement callback explicitly selects the
 transition and returns `E/h` frequency units, matching the experimental curve.
 For time in ns, frequencies are GHz.
+
+Illustrative continuation for an existing coupled `response_recipe`, its `device`
+and `q1`, and measured `frequency_of_voltage` data. Preparation can perform many
+model builds; run it deliberately after choosing the measured transition.
 
 ```julia
 map = flux_map_from_frequency(device, response_recipe, frequency_of_voltage;
@@ -91,13 +135,15 @@ flux inference. The measured voltage response itself can be nonmonotonic.
 Applying one experimental curve to different model recipes produces distinct
 effective maps for those approximations.
 
-Preparation may perform many model builds. `flux_samples`, `voltage_samples`, and
-`max_refinements` bound sampling/refinement; exhausting the budget before meeting
-the requested sampled frequency tolerance errors. Held-out voltage midpoints use
-actual model measurements, not just a comparison of interpolants. Diagnostics
-record sampled residuals; they do not guarantee continuous or flux error bounds.
-The internal explicit-response-table helper reports interpolation consistency
-alone when no numerical response callback is supplied.
+- `flux_interval`: one explicit sign/period and strictly monotonic model branch.
+- `voltage_range`: support covering the intended waveform and candidate values.
+- `frequency_tolerance`: sampled residual tolerance in GHz when time is ns.
+- `flux_samples`, `voltage_samples`, `max_refinements`: sampling/refinement budget;
+  exhausting it before reaching tolerance errors.
+
+Held-out voltage midpoints use actual model measurements. Diagnostics bound neither
+continuous frequency error nor inferred flux error. The internal explicit-response
+table helper checks interpolation consistency alone without a numerical callback.
 
 The returned scalar `TabulatedControlMap` uses piecewise-linear interpolation.
 It stores pure knots and captured map-free physical preparation provenance in
@@ -105,7 +151,8 @@ It stores pure knots and captured map-free physical preparation provenance in
 reload. A descriptive label does not recreate an arbitrary callback or promise
 regeneration. No model build, inversion, or root finding occurs during evolution.
 
-A manually prepared table uses the same forward path:
+A manually prepared table uses the same forward path. This continues the first
+voltage-gate example, where `q` is defined:
 
 ```julia
 map = TabulatedControlMap(:q_line; input=:voltage, output=q.variables["flux"],
@@ -134,3 +181,6 @@ recipe maps. Native Julia struct checkpoints remain version-sensitive. Completed
 builtin tables need no bundled executable calibration source. Custom static map
 extensions need explicit compiler and IO support; a forward map does not imply an
 inverse. Exact affine inverse waveform export is deferred.
+
+Continue with [calibration](calibration.md) to fit pulse parameters, or
+[persistence](persistence.md) to save the captured map and gate.

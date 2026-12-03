@@ -1,9 +1,10 @@
 # Components
 
-A component declares symbolic scalar variables, their idle values, an owner-aware
-Hamiltonian, and numerical operator factories. Construction does not diagonalize
-or generate a numerical operator. Recipes select dimensions and retained states;
-`build` prepares the numerical model.
+Choose a qubit, resonator or transmon and its construction cutoff. This task
+assumes the [first calculation](../getting_started/quickstart.md) and produces
+symbolic component declarations ready for a model recipe.
+
+## Choose the physical component
 
 ```@example components
 using QuantumDevices
@@ -16,57 +17,76 @@ ft = make_flux_tunable_transmon(:ft, 0.2, 9.0; dimension=9, flux=0.2)
 ft.hamiltonian
 ```
 
-| Component | Local variable aliases | Local operators | Numerical parent basis |
-|:--|:--|:--|:--|
-| Qubit | `ν` | `x`, `y`, `z` | Two-state Pauli basis |
-| Resonator | `ν` | `a`, `n` | Truncated Fock basis |
-| Transmon | `EC`, `EJ`, `ng` | `jump`, `charge` | Finite charge basis |
-| Flux-tunable transmon | `EC`, `EJmax`, `d`, `ng`, `flux` | `jump`, `charge` | Finite charge basis |
+The result is the flux-tunable transmon's symbolic Hamiltonian. Constructors
+record variables, idle values and operator factories; they generate no matrices
+and perform no diagonalization.
 
-`component.variables` maps local strings to atomic Symbolics variables.
-`component.parameters` maps the same strings to finite concrete idle numbers.
-`component.operators` maps local strings to symbolic operators, and
-`component.operator_generators` maps the same strings to numerical factories.
-Aliases are local to each component. By default symbolic names use its name as
-a suffix, such as `EC_q1`. All builtin constructors accept `subscript=missing`
-for that default, `subscript=nothing` for no suffix, or a nonempty Symbol/string
-for a custom suffix. The display `label` is independent. Equal symbolic names
-share a parameter and must have consistent idle values.
-Use the actual variables as recipe override keys and control targets. Individual
-variables carry no idle-value field.
+| Component | Local variables | Operators | Construction basis |
+| --- | --- | --- | --- |
+| Qubit | `ν` | `x`, `y`, `z` | Two-state Pauli |
+| Resonator | `ν` | `a`, `n` | Truncated Fock |
+| Transmon | `EC`, `EJ`, `ng` | `jump`, `charge` | Finite charge |
+| Flux-tunable transmon | `EC`, `EJmax`, `d`, `ng`, `flux` | `jump`, `charge` | Finite charge |
+
+Hamiltonian inputs use `E/h` frequency units; `flux` means `Φext/Φ0`.
+
+```mermaid
+flowchart TD
+    accTitle: Build from component declarations
+    accDescr: Select components in a recipe, then build to obtain a numerical model.
+    declaration["make_qubit / make_transmon<br/>component declaration"] --> register["add_component!(device, component)"]
+    register --> recipe["Recipe(device, components;<br/>states, interactions)"]
+    recipe --> model["build(device, recipe)<br/>NumericalModel"]
+    model --> inspect["model.spectrum<br/>state(model, label)"]
+```
+
+Constructors declare the physics; recipes choose retained states; `build`
+produces Hamiltonians and states. Continue to [build a model](models.md).
 
 ## Dimensions and convergence
 
-Resonator dimensions must be positive integers. Transmon dimensions must be
-positive odd integers: `dimension = 2ncut + 1`, covering charge states
-`-ncut:ncut`. Increase the parent cutoff and retained-state count independently
-to check convergence. `Component.dimension` stores the default construction cutoff; an explicit
-`Leaf.dimension` or `initial_dims` in a recipe takes precedence. Custom components
-without a default need an explicit recipe dimension. Generator overrides change
-functions only, never the cutoff.
-All transmon Hamiltonian inputs use frequency units `E/h`, and `flux` is `Φext/Φ0`.
+- `dimension`: default construction cutoff, stored on the component.
+  Resonators require a positive integer; transmons require positive odd
+  `2ncut + 1`, covering charge states `-ncut:ncut`.
+- Explicit `Leaf.dimension` or recipe `initial_dims` takes precedence.
+  Custom components without a default require a recipe dimension.
+- Generator overrides replace functions, not the cutoff.
+- Increase the construction cutoff and retained-state count independently to
+  test convergence; see [projection](../explanations/projection.md).
 
-`build(device, recipe; parameters=Dict(t.variables["EJ"]=>6.0))` recomputes the
-physical basis at that operating point. `make_hamiltonian(model,[ft.variables["flux"]])`
-varies only the scalar coefficients in the existing fixed basis.
+A build at a new physical operating point recomputes the basis.
+`make_hamiltonian(model, [variable])` changes coefficients in the existing basis;
+see [runtime values](symbolics.md#Fixed-basis-runtime-values).
+
+## Names and parameter maps
+
+- `.variables`: local string aliases → atomic Symbolics variables.
+- `.parameters`: the same aliases → finite concrete idle values.
+- `.operators`: local strings → symbolic operators.
+- `.operator_generators`: the same strings → numerical factory functions.
+- `subscript=missing`: suffix variables with the component name, e.g. `EC_q1`.
+  Use `nothing` for no suffix or a nonempty Symbol/string for a custom suffix.
+- `label`: display name only; it does not affect parameter identity.
+
+Equal symbolic names share a parameter and require consistent idle values.
+Use actual variables as override keys and control targets; variables themselves
+carry no idle value. See [parameter identities](symbolics.md).
 
 ## Custom components
 
-Use `component_parameters(name; alias=value, ...)` for the variable and idle
-maps, and `component_operators(name; local_name=dimension -> numerical_operator(dimension))` for
-the symbolic operator and factory maps. Pass all four maps to
-`Component(name; variables, parameters, operators, operator_generators, hamiltonian, dimension=4)`.
-Every generator value is an ordinary function called with exactly one positional
-dimension, with no keyword arguments. Capture fixed configuration in a closure,
-such as `dimension -> scale * num(dimension)`; adapt a dimension-independent
-factory as `dimension -> generator()`. Direct calls also supply a dimension,
-for example `r.operator_generators["n"](4)`.
-See [extensions](../development/extensions.md) for a complete example.
+Use `component_parameters(name; alias=value, ...)` and
+`component_operators(name; local_name=dimension -> numerical_operator(dimension))`.
+Pass their four maps plus `hamiltonian` and an optional `dimension` to
+`Component(name; ...)`; see the complete [extension example](../development/extensions.md).
+
+- Factories take exactly one positional dimension, without keyword arguments.
+- Capture fixed settings in a closure, e.g. `dimension -> scale * num(dimension)`.
+- Adapt dimension-independent functions as `dimension -> generator()`.
+- Direct calls also supply dimensions, e.g. `r.operator_generators["n"](4)`.
 
 ## Hamiltonian corrections
 
-Add a component-local term before registration so it participates in leaf
-Hamiltonian assembly, diagonalization, and every subsequent projection:
+Continue the constructor example to add resonator self-Kerr before registration:
 
 ```@example components
 import Symbolics
@@ -79,30 +99,24 @@ r_kerr = apply_correction(r, K / 2 * n * (n - 1);
 r_kerr.hamiltonian
 ```
 
-New parameter declarations use `local_alias => (atomic_symbol, finite_default)`.
-Existing symbols and defaults are preserved; conflicting aliases/defaults and
-unused declarations are rejected. Existing operators need no extra functions.
-A new same-owner atomic operator needs an explicit one-argument function through
-`operator_generators=Dict("x" => dimension -> numerical_x(dimension))`.
-Matrices are never inferred from symbolic names. Foreign or recipe-bound
-operators cannot appear in a component correction.
+The returned Hamiltonian includes Kerr; the original resonator remains unchanged.
+Register `r_kerr` on the intended device to include the correction in numerical
+assembly, diagonalization and subsequent projections.
 
-`apply_correction` returns an independent component with the same name; it leaves
-the input and any device using it unchanged. Register the returned component in
-the intended device. It does not replace an already registered component or alter
-saved snapshots. Use this component Hamiltonian path for self-Kerr rather than
-relying on automatic cross-component interactions.
+- New parameters use `local_alias => (atomic_symbol, finite_default)`.
+- Existing symbols/defaults are preserved. Conflicting aliases/defaults and
+  unused declarations are rejected.
+- Existing operators need no new factories. New same-owner atomic operators
+  require explicit one-argument `operator_generators`; matrices are not inferred
+  from names.
+- Foreign and recipe-bound operators cannot enter a component correction.
+- `apply_correction` preserves the component name but replaces no registered
+  component and changes no saved snapshot. Use this path for self-Kerr.
 
 ## Device operator ownership and interaction membership
 
-Registering a component freezes its symbolic operator declarations and generator keys.
-Generator values may still be replaced under an existing key.
-The component keeps its identity, so both a component passed to `add_component!`
-and the returned component can be passed to `Recipe`. Draft components remain
-editable. Constructor input dictionaries are copied; changing them cannot change
-registered declarations. Component idle defaults remain editable and are validated
-within their physical context when components or recipes are prepared. Generator callables retain their identity;
-mutable state captured by a callable remains the caller's responsibility.
+Continuing with the package import above, register two qubits and inspect their
+coupling:
 
 ```julia
 device = QuantumDevice(:pair)
@@ -118,28 +132,31 @@ get_operators(coupling, device)         # unique physical operators
 get_components(coupling, device)       # [:q1, :q2]
 ```
 
-The registry also accepts an `OperatorRef`, a scoped recipe operator, or its bound
-reference, resolving each to its individual physical operator. Composite operator
-expressions are rejected as registry keys. Missing registry or membership lookups
-raise `ArgumentError`. Inspection helpers preserve first operator occurrence order;
-without a device they inspect physical identities, and with a device they also
-validate registration.
+The coupling belongs to both owners. Device indexes describe registered physical
+interactions; recipe-local terms do not enter them.
 
-Membership values are immutable tuples of names, resolved through
-`device.interactions` or `device.components`. Each interaction is one hyperedge,
-including interactions involving three or more components. Scalar interactions
-have an empty component tuple, and a single-component interaction has one owner.
-Recipe-local interactions never enter these device indexes. Registered interactions
-capture their symbolic definition. Supply their values through recipe/build
-parameters; component idle defaults remain editable.
-Register components and interactions through `add_component!` and
-`add_interaction!` so validation and all indexes update together.
+Registration rules:
 
-`QuantumDevice(saved_context)` rebuilds independent physical definitions and both indexes
-from a saved gate or calibration context.
+- Use `add_component!` and `add_interaction!` so validation and indexes update
+  together. Registered interactions capture their symbolic definitions.
+- Component identity is preserved. The supplied or returned registered component
+  works in recipes and component-keyed lookups; a separate same-name object fails.
+- Registration freezes operator declarations and generator keys. Existing
+  generator values and component idle defaults remain editable and validated.
+- Constructor dictionaries are copied; draft declarations remain editable.
+  Callable identity and external mutable closure state remain the caller's concern.
 
-`device.interactions_for[q1]` and `device.operators[q1]` also accept the registered
-component object, equivalent to indexing by `:q1`. A separate same-name component
-is rejected; use the object registered on that device (including after restoring
-a saved context). Both indexes have compact summaries and grouped notebook displays;
-interaction membership displays show each interaction's full set of component owners.
+Lookup rules:
+
+- Operator keys accept `OperatorRef`, scoped/bound references or a registered
+  component; composite expressions are rejected. Missing lookups throw.
+- Inspection preserves first operator occurrence order. Without a device it
+  inspects physical identities; with one it also validates registration.
+- Membership values are immutable name tuples resolved through device registries.
+  Each interaction is one hyperedge: zero owners for scalar terms, one for local
+  terms, or several for couplings.
+- Index displays group owners without changing data.
+  `QuantumDevice(saved_context)` reconstructs independent definitions and indexes
+  from a gate/calibration context; use its restored component objects.
+
+Continue to [coupled models](models.md) or the [model API](../reference/models.md).

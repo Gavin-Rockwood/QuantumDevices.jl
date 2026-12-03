@@ -4,11 +4,20 @@
 #
 # $$|1,0,0\rangle\longleftrightarrow|0,1,0\rangle.$$
 #
-# We plot the flux controls, simulate transfer, fit population exchange and then
-# inspect the full computational subspace. A high exchange probability does not
+# Follow the stages in order:
+#
+# - Plot the flux controls.
+# - Simulate and fit excitation transfer.
+# - Inspect the full computational subspace.
+#
+# A high exchange probability does not
 # establish a coherent SWAP: relative phases and the two-excitation sector matter.
 # This preserves the original tutorial's physical values and tensor order.
 # Old reported scores are not presented as measurements from this API.
+#
+# Before starting: complete the [first rotation](../getting_started/quickstart.md),
+# then read [gate preparation](../user_guide/gate_recipes.md) and
+# [calibration](../user_guide/calibration.md).
 #
 # ## 1. Environment
 #
@@ -29,7 +38,12 @@
 # julia --project=docs docs/examples/tutorials/tunable_coupler_control.jl
 # ```
 #
-# Time is ns, energies are GHz (`E/h`), flux is Φext/Φ₀, and phases are radians.
+# Units:
+#
+# - Time: ns.
+# - Energies: GHz (`E/h`).
+# - Flux: Φext/Φ₀; phase: radians.
+#
 # `evolve` applies `2π` once; do not multiply its Hamiltonian a second time.
 
 using QuantumDevices, QuantumToolbox, CairoMakie

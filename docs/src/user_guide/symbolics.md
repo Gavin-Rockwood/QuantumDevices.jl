@@ -1,7 +1,13 @@
 # Symbolic Hamiltonians
 
-Scalar coefficients are ordinary Symbolics.jl variables and expressions. Quantum
-operators are owner-aware `Sym` expressions, whose products preserve order.
+Declare a Hamiltonian whose scalar parameters and ordered quantum operators stay
+separate. This task assumes [component declarations](components.md); it ends
+with a numerical Hamiltonian in a specified construction basis.
+
+## Evaluate an ordered expression
+
+This complete three-state charge-basis example uses `EC` and `EJ` in frequency
+units `E/h`:
 
 ```@example symbolics
 using QuantumDevices
@@ -20,84 +26,93 @@ H = evaluate(expression, defaults, operators)
 size(H)
 ```
 
-Use scalar functions directly: `sqrt(EC)`, `cospi(flux)`, and products of scalar
-variables require no wrapper. `val(number)` explicitly inserts a scalar leaf when
-needed. Scalar arithmetic is delegated to Symbolics; it never turns operator
-references into commuting scalar variables. In particular, `a*b` and `b*a`, and
-`(a*b)'` with its reversed adjoint order, retain their quantum meanings. Scalar
-functions of quantum operators are outside this sum/product compiler.
+The result is `(3, 3)`. The assertion checks the declared operator formula against
+its numerical evaluation; operator multiplication happens in the supplied basis.
+
+```mermaid
+flowchart TD
+    accTitle: Evaluate a symbolic Hamiltonian
+    accDescr: Supply scalar values and numerical operators to evaluate an ordered expression as a numerical Hamiltonian.
+    inputs["expression: ordered operators<br/>defaults: scalar values<br/>operators: numerical matrices"] --> evaluate["evaluate(expression,<br/>defaults, operators)"]
+    evaluate --> H["Numerical Hamiltonian<br/>supplied construction basis"]
+```
+
+Inputs supply scalar values and numerical operators in the same basis.
+Use ordinary Symbolics scalar expressions (`sqrt(EC)`, `cospi(flux)`, products).
+`val(number)` inserts an explicit scalar leaf when needed.
+
+- Quantum `Sym` products preserve order: `a*b` differs from `b*a`.
+- Adjoint reverses product order; scalar arithmetic never makes operators commute.
+- Scalar functions of quantum operators are outside the sum/product compiler.
 
 ## Names, aliases, and idle values
 
-`q.variables["EC"]` is an actual Symbolics variable. `q.parameters["EC"]`
-is its numerical idle value. The string-keyed alias map is explicit; the implementation does
-not infer local aliases from symbolic name strings. `component_parameters(name;
-EC=.25, EJ=18.)` returns this pair of containers for custom components.
-
-By default, variable names use the local alias followed by an underscore and
-component name, for example `EC_q1` and `flux_coupler`. The helper and all builtin
-component constructors accept `subscript`: `missing` uses the component name,
-`nothing` produces names such as `EC`, and a nonempty Symbol or string supplies
-an explicit suffix, for example `subscript=:left` produces `EC_left`. This is
-independent of the component's display `label`.
-
-Unsuffixed variables and shared explicit suffixes deliberately share symbolic
-identities. Underscores can also make different alias/suffix pairs produce the
-same name; choose different suffixes when sharing is not intended. Shared names
-must have consistent idle defaults. Registration does not infer ownership from
-name strings or reject deliberate sharing.
-Identical component names and aliases recreate equal symbolic variables; distinct
-components must have distinct names, and duplicate device component names are
-rejected. Symbolics name equality, rather than object identity or metadata,
-defines parameter identity. For intentionally shared external variables, construct
-matching string-keyed variable and idle-value maps explicitly. Their names remain unchanged.
-All idle values and overrides must be finite concrete numbers, and declaration
-keys must be atomic scalar variables, rather than composite expressions.
+- `q.variables["EC"]` is the atomic variable; `q.parameters["EC"]` is its idle
+  value. Alias maps are explicit, never inferred from printed names.
+- `component_parameters(name; EC=.25, EJ=18.)` creates both maps for custom
+  components. Keys are local strings; numerical overrides use actual variables.
+- `subscript=missing` uses component-name suffixes; `nothing` omits them;
+  a nonempty Symbol/string supplies a suffix. Display `label` is independent.
+- Equal Symbolics names define equal parameters, regardless of object identity
+  or metadata. Shared suffixes deliberately share variables and require
+  consistent idle defaults. Alias/suffix underscores can also collide.
+- Distinct registered components require distinct names. For shared external
+  variables, provide matching variable/default maps explicitly; names stay intact.
+- Declaration keys are atomic scalar variables, not expressions. Idle values and
+  overrides are finite concrete numbers.
 
 ## Interactions
 
+This standalone example adds a coupling in GHz and assigns its operating value
+on the consuming recipe:
+
 ```julia
+using QuantumDevices
+import Symbolics
+device = QuantumDevice(:coupled_qubits)
+q1 = add_component!(device, make_qubit(:q1; frequency=1.0))
+q2 = add_component!(device, make_qubit(:q2; frequency=1.2))
+recipe = Recipe(device, [q1, q2])
 g = Symbolics.variable(:shared_coupling)
-interaction = Interaction(:exchange, g*a*b)
-```
-
-An interaction discovers every scalar variable used by its expression in
-`interaction.variables`, keyed by full symbolic name. It stores the expression
-and metadata. Numerical values belong to the consuming recipe or build:
-
-```julia
-add_interaction!(recipe,interaction)
+interaction = Interaction(:exchange,
+    g * recipe.inputs.q1.operators.x * recipe.inputs.q2.operators.x)
+add_interaction!(recipe, interaction)
 recipe.overrides[g] = 0.02
-model = build(device,recipe)
+model = build(device, recipe)
 ```
 
-`device.variables` maps full symbolic names (for example, `"EC_q1"`) to
-Symbolics variables. `device.parameters` groups each variable's resolved values
-or `missing` by their consuming recipe and captured-history locations. Both are
-fresh views; editing them does not update the device. Independent roots may use
-different values. Conflicting assignments within one root report their values
-and sources. Missing values are deferred until build and report required
-variables and use sites. See the [parameter guide](parameters.md) for inventory
-and assignment examples.
+`interaction.variables` discovers every scalar identity by full symbolic name;
+the interaction retains its expression and metadata.
+
+- `device.variables`: fresh full-name → variable view.
+- `device.parameters`: fresh resolved-value/`missing` groups by consuming recipe
+  and history location. Editing either view changes no device data.
+- Independent roots may use different values. Conflicts within one root identify
+  values and sources; missing values fail at build with required use sites.
+
+See [parameter updates](parameters.md) for deliberate assignments and inventory.
 
 ## Fixed-basis runtime values
 
-`make_hamiltonian(model)` returns a static QuantumToolbox `QuantumObject`.
-`make_hamiltonian(model, [flux])` returns a `QobjEvo` that reads `p[flux](t)`.
-With `auto_time_dependence=false`, it reads `p[flux]` instead. Every other scalar
-keeps its resolved build value. Runtime dictionaries use symbolic variables as
-keys, including when multiple components have the same local alias. Numerical
-conversion compiles scalar coefficients once, while keeping the model basis and
-complete projected operator products fixed. Rebuild a recipe to recompute its
-basis at another physical operating point.
+- `make_hamiltonian(model)`: static QuantumToolbox `QuantumObject`.
+- `make_hamiltonian(model, [flux])`: `QobjEvo` reading `p[flux](t)`.
+- `auto_time_dependence=false`: read `p[flux]` instead of a time function.
+- Runtime keys are actual variables; all unselected scalars keep build values.
 
-`latex(expression; labels=Dict(...))` composes scalar mathematics with quantum
-operator products. Symbolics owns its scalar display; this package does not
-override global printing of Symbolics variables. Display labels never change
-variable identity or supply idle values.
+Scalar coefficients compile once; the construction basis and complete projected
+products stay fixed. Rebuild to recompute the physical basis at another operating
+point; see [model reuse](../explanations/model_reuse.md).
 
-Recipe snapshots and captured calibration contexts preserve maps, aliases, and
-symbolic name equality independently of later dictionary edits. Arbitrary callable
-captured external state remains outside that boundary. Raw Symbolics structures
-roundtrip with the installed JLD2/Symbolics versions; cross-version serialization
-compatibility is not guaranteed. Complete device folders instead use explicit scalar AST records and registered operation IDs; unsupported metadata or operations require an explicit codec. Legacy standalone pulse persistence is unchanged.
+## Display and persistence
+
+- `latex(expression; labels=Dict(...))` combines scalar mathematics and ordered
+  operators. Labels change neither identities nor values; Symbolics owns scalar
+  display without global printing overrides from this package.
+- Recipe/calibration captures preserve aliases, maps and symbolic equality
+  independently of later dictionary edits, excluding external closure state.
+- Raw JLD2/Symbolics round trips depend on installed versions. Folder bundles use
+  explicit scalar AST records and registered operation IDs; unsupported operations
+  or metadata require codecs. Legacy pulse persistence is unchanged.
+
+Continue to [model construction](models.md) or the
+[symbolic API](../reference/symbolics.md).

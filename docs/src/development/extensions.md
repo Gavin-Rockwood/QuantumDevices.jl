@@ -1,5 +1,9 @@
 # Extending QuantumDevices
 
+Extend existing component, envelope and calibration interfaces. Start with the
+[model](../user_guide/models.md) and [pulse](../user_guide/pulses.md) workflows;
+follow the [project guide](https://github.com/Gavin-Rockwood/QuantumDevices.jl/blob/dev/docs/development/PROJECT_GUIDE.md) for ownership.
+
 ## Custom components
 
 Provide matching string-keyed variable/default and operator/factory maps, and an owner-aware symbolic Hamiltonian. Constructors do not
@@ -55,14 +59,15 @@ updated = setpath(pulse, "envelope/source/value", 0.4)
 updated(0.0)
 ```
 
-Custom physical-time subtypes are adapted internally when a Pulse duration is supplied;
-the example path descends through that adapter's `source` field. Prefer the common
-normalized Envelope for new portable code. Custom subtypes implement
-`envelope_value(shape, local_time, duration)`, and may
-specialize `validate_envelope(shape, duration)`. Structural fields are discovered
-recursively. Pulse evaluation requires finite
-scalar values. The default immutable reconstruction calls the positional outer
-constructor; computed fields may need a qualified `_replace_property` overload.
+Prefer normalized `Envelope` for new portable code. For a custom subtype:
+
+- Implement `envelope_value(shape, local_time, duration)` with finite scalar output.
+- Optionally specialize `validate_envelope(shape, duration)`.
+- Supplying a Pulse duration creates a physical-time adapter; the example path
+  reaches the original shape through `source`.
+- Parameter discovery traverses structural fields. Immutable reconstruction calls
+  the positional outer constructor; computed fields may require a qualified
+  `_replace_property` overload.
 
 ## Calibration objectives
 
@@ -99,16 +104,19 @@ All dressing code lives in `src/utils/tracking/dressed_states/`.
 tracking, and final organization flow in one file, with options, result types,
 and display methods alongside it. Model construction calls that feature.
 
-Recipe validation has three boundaries. Constructors and edit methods report
-immediate local mistakes. Capture then resolves names, checks active-path cycles,
-and validates aliases, disjoint ownership, scoped operator bindings, current device
-operator declarations, and selection forms while it copies the tree. Frozen recipe
+Recipe validation has three boundaries:
+
+- **Declaration/edit:** report immediate local mistakes.
+- **Capture:** resolve names, reject active-path cycles and check aliases,
+  disjoint ownership, scoped operators, device declarations and selections.
+- **Preparation:** resolve dimensions, bounds, limits, generator configuration,
+  physical terms and operating-point parameters.
+
+Capture copies the tree. Frozen recipe
 storage does not certify compatibility with a different device. Device-less frozen
 provenance may reuse storage; execution still passes through device-bound capture.
 
-Preparation consumes that captured tree and resolves dimensions, index bounds,
-limits, generator configuration, physical terms, and operating-point parameters.
-Leaf generator configuration is retained in the disposable build node, so numerical
+Preparation consumes the captured tree. Leaf generator configuration is retained in the disposable build node, so numerical
 assembly takes no device argument and only checks actual generated QuantumObjects
 and their dimensions. Occupation labels remain deferred until upstream models exist.
 `make_hamiltonian` follows capture/preparation without allocating numerical operators

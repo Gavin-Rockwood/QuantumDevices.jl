@@ -10,6 +10,9 @@ julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.test()'
 `Pkg.test()` activates test extras, including OptimizationOptimJL. Running
 `test/runtests.jl` directly from the root environment does not activate those extras.
 
+Authoring rules: [documentation style](https://github.com/Gavin-Rockwood/QuantumDevices.jl/blob/dev/docs/development/documentation-style/README.md).
+Use the [project guide](https://github.com/Gavin-Rockwood/QuantumDevices.jl/blob/dev/docs/development/PROJECT_GUIDE.md) for package contracts.
+
 ## Build the site
 
 From the repository root, set up the docs environment once:
@@ -25,13 +28,20 @@ julia --project=docs docs/make.jl
 npm --prefix docs run docs:preview
 ```
 
-The build executes Markdown examples and doctests, checks exported docstrings,
-generates Markdown, runs `npm ci`, and builds VitePress. It does not deploy by
-default. `DOCS_DEPLOY=true` enables deployment and is set only in the documentation
+- Executes Markdown examples, cheap tutorial waveform plots and doctests.
+- Checks exported docstrings and generates Markdown.
+- Runs `npm ci` and builds VitePress.
+- Leaves deployment disabled by default.
+
+ `DOCS_DEPLOY=true` enables deployment and is set only in the documentation
 workflow; Documenter also checks the GitHub event before publishing.
 For a production dev artifact without publishing, run
 `DOCS_DEPLOY_LINKS=true julia --startup-file=no --project=docs docs/make.jl`.
 This includes version-navigation scripts while leaving deployment disabled.
+
+Stop `docs:dev` before any standalone Julia documentation build. Both write the
+same generated pages and build directory; concurrent generation can race.
+Use `docs:serve` or `docs:preview` to inspect a completed build without regeneration.
 
 For live editing, run these commands from the repository root:
 
@@ -79,21 +89,21 @@ without outputs when no complete result exists. Preview uses Documenter's draft
 mode, skips all examples and doctests, and cannot deploy. A preview is an editing
 artifact, not a validated production build.
 
-Cache fingerprints include tutorial source, all package `src` files, root and docs
-projects/manifests, resolved dependency versions/tree identities, Julia version,
-thread/environment settings and execution-helper source. Paths inside this checkout
-are normalized in environment files; absolute paths to external developed packages
-can still make cache identities machine-specific. Edits inside external developed
-dependencies are not detected automatically; declare those inputs or refresh after
-changing them. Declare any additional included
-source or data files in `TUTORIAL_INPUTS` in `docs/make.jl`, relative to the repository
-root. This declaration hashes contents; code must still resolve its own input paths. Literate executes with the temporary
-output directory as its working directory and as the location of `@__DIR__`; the
-current tutorials have no included source or data files. Changes to inputs during execution reject the result.
-A failed execution leaves the last good cache available for explicit preview but
-fails the full build. Each successful generation is committed atomically, with
-checksums for its rendered Markdown and assets. Old generations remain available
-locally; remove `docs/.execution-cache` to clear them all.
+Cache inputs and guarantees:
+
+- Fingerprints include tutorial source, package `src`, both environments,
+  dependency identities, Julia version, thread/environment settings and helpers.
+- Checkout paths are normalized. External developed-package paths can make
+  identities machine-specific; edits inside those dependencies require declared
+  inputs or an explicit refresh.
+- Declare extra source/data in `TUTORIAL_INPUTS` in `docs/make.jl`, relative to the
+  repository root. This hashes contents; code must still resolve its input paths.
+- Literate runs in a temporary output directory, including for `@__DIR__`.
+  The current tutorials include no external source or data files.
+- Inputs changing during execution reject the result. Failure preserves the last
+  good cache for explicit preview and fails the full build.
+- Successful generations commit atomically with Markdown/asset checksums.
+  Old generations remain local; removing `docs/.execution-cache` clears them all.
 
 `DOCS_RUN_TUTORIALS=true` cannot be combined with `DOCS_DRAFT=true` except in
 preview mode. The default build remains inexpensive and includes only the small

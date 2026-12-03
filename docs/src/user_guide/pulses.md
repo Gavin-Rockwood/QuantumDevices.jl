@@ -1,35 +1,10 @@
 # Pulses and normalized envelopes
 
-Standard shape constructors return a common `Envelope` with a physical reference
-`duration`. Constructor widths, centers (where supported), interpolation nodes and
-ramp times use that same physical time unit. The shape payload stores normalized
-coordinates on `[0,1]`; amplitudes may be negative or complex.
-
-```julia
-using QuantumDevices
-e = Gaussian(; duration=20., sigma=4.)
-pulse = Pulse(e; amplitude=.2, offset=.05, delay=3.)
-stretched = Pulse(e; duration=40.) # effective sigma is now 8
-```
-
-Gaussian is centered at half its window. There is no Gaussian `center` keyword:
-`Pulse.delay` places the whole waveform. Sech and Bump retain physical `center`
-keywords. `GaussianZero`, `GaussianSquare`, `ErfSquare`, `SineSquared`, `Cosine`,
-`Blackman`, `Slepian`, `DRAG` and `RampedFlattop` also require a duration.
-Bump takes physical support half-width and optional dimensionless `k`.
-
-Duration-only edits stretch the entire normalized waveform, including widths,
-interpolation nodes and DRAG beta. `Pulse` forwards its envelope's duration;
-there is no second Pulse duration field. Explicit overrides create a new wrapper
-sharing its shape payload and leave the original unchanged. To change duration
-while holding physical sigma or beta fixed, supply both fields in one calibration
-candidate: all final physical fields are normalized against the final duration.
+Shape and place a physical control waveform before binding it to a gate.
+Start with [time/frequency conventions](../explanations/conventions.md); this
+complete example plots the effect of stretching a Gaussian in ns.
 
 ## See the shape and its placement
-
-Plot the envelope separately from its carrier when choosing widths and delays.
-Here the same normalized Gaussian is stretched from 20 to 40 ns; the second
-pulse also starts later. Neither change modifies the original envelope.
 
 ```@example pulse_shapes
 using QuantumDevices, CairoMakie
@@ -45,13 +20,46 @@ axislegend(ax; position=:lt)
 fig
 ```
 
-A Gaussian has small nonzero endpoints. Choose `GaussianZero` when a baseline-
-subtracted zero-ended window is intended; that is a different waveform. Delay
-moves the complete pulse window, while amplitude scales its active envelope.
+The second pulse starts later and has twice the width (`σ=8` ns). Both share a
+normalized shape; neither changes the original envelope.
 
-Compare a few analytic shapes at the same duration before choosing the window.
-The Gaussian pair shows the effect of baseline subtraction; SineSquared and
-Blackman taper smoothly, while RampedFlattop leaves a constant middle section.
+```mermaid
+flowchart TD
+    accTitle: Sample a pulse or attach it to a control
+    accDescr: An envelope enters Pulse with amplitude, offset and delay. Evaluate the pulse at a time or pair it with a target in a Control for a GateRecipe.
+    shape["GaussianZero(width; duration)<br/>Envelope"] --> pulse["Pulse(envelope;<br/>amplitude, offset, delay)"]
+    pulse --> uses["Sample: pulse(t)<br/>Drive: Control<br/>(name, target, pulse)"]
+    uses --> gate["Control enters<br/>GateRecipe(model_recipe;<br/>controls)"]
+```
+
+Common physical keywords:
+
+- `duration`: reference time window; widths, supported centers, nodes and ramps
+  use the same time unit. Internally shape coordinates are normalized to `[0,1]`.
+- `amplitude=1`: scale the envelope; negative and complex values are supported
+  for unmodulated pulses.
+- `offset=0`: complete baseline, also returned outside the closed pulse window.
+- `delay=0`: place the whole waveform relative to its parent's onset.
+
+A standalone variation adds an offset and stretches the same envelope:
+
+```julia
+using QuantumDevices
+e = Gaussian(; duration=20., sigma=4.)
+pulse = Pulse(e; amplitude=.2, offset=.05, delay=3.)
+stretched = Pulse(e; duration=40.) # effective sigma is now 8
+```
+
+- Duration-only changes stretch widths, nodes and DRAG beta. `Pulse.duration`
+  forwards the envelope duration; it is not a second stored timing field.
+- Explicit overrides produce a new wrapper sharing its shape payload. To keep
+  physical sigma/beta fixed while changing duration, supply both fields together.
+- Gaussian is centered at half-window; it has no `center` keyword. Sech/Bump
+  support physical centers; Bump takes a support half-width and dimensionless `k`.
+- GaussianZero, GaussianSquare, ErfSquare, SineSquared, Cosine, Blackman,
+  Slepian, DRAG and RampedFlattop also require a duration.
+
+Compare shapes at the same duration (continuing the plotted example):
 
 ```@example pulse_shapes
 shapes = (
@@ -74,14 +82,14 @@ end
 gallery
 ```
 
+Gaussian has nonzero endpoints; GaussianZero subtracts that baseline.
+SineSquared/Blackman taper, while RampedFlattop has a constant middle section.
+Choose a window for the physical endpoint behavior you need.
+
 ## Regions and short compositions
 
-`e.rise` / `e.fall` contain normalized interval metadata or `nothing`.
-`e.rising` / `e.falling` select those actual regions, sharing the original payload.
-The default view duration is the selected fraction of the reference duration.
-Gaussian, SineSquared, Blackman and Slepian provide geometric half-window views;
-these are not a guarantee of monotonicity. Missing region requests throw.
-Public constructor intervals use physical times and are normalized once.
+Combine selected rise/fall regions with a plateau. This complete example produces
+a 32-ns waveform: 5-ns rise, 20-ns plateau, 5-ns fall, then 2 ns at zero.
 
 ```@example pulse_sequence
 using QuantumDevices, CairoMakie
@@ -101,86 +109,63 @@ vlines!(ax,[5.,25.,30.];color=:gray,linestyle=:dash)
 fig
 ```
 
-Pieces accept `shape`, optional `duration`, and optional finite real or complex
-`scale`. `Segment(shape; duration=nothing, scale=1)` is the equivalent record.
-A different piece duration stretches an ordinary envelope or region.
-EnvelopeSequence duration is the sum of its pieces: whole-sequence stretching is
-rejected, including for a nested sequence piece. Internal joins belong to the
-next piece; the final piece owns the final endpoint. Piece delays, carriers and
-offsets are deliberately absent.
-
-`RampedFlattop(5.; duration=30.)` evaluates rise, plateau and fall directly.
-Built-in ramps are `:linear`, `:smoothstep`, and `:sine_squared`. Custom source
-regions are sampled forward on their unit domain; use `.rising` and `.falling`
-explicitly rather than relying on automatic reversal of a source shape.
+- `.rise`/`.fall`: normalized interval metadata or `nothing`.
+  `.rising`/`.falling`: actual views sharing the original shape payload.
+- View duration defaults to its fraction of the reference duration. Constructor
+  intervals use physical time and normalize once; missing regions throw.
+- Gaussian, SineSquared, Blackman and Slepian expose geometric half-windows,
+  without guaranteeing monotonicity.
+- Pieces use `shape`, `duration=nothing`, `scale=1`; `Segment` is equivalent.
+  Scale can be finite real/complex; piece duration stretches an envelope/region.
+- Sequence duration is the sum of pieces. Whole-sequence stretching fails,
+  including for nested sequence pieces. Joins belong to the next piece; the last
+  piece owns the final endpoint. Pieces have no delays, carriers or offsets.
+- `RampedFlattop(5.; duration=30.)` evaluates rise/plateau/fall directly.
+  Builtin ramps are `:linear`, `:smoothstep`, `:sine_squared`. Custom regions
+  sample forward; choose `.rising`/`.falling` explicitly instead of assuming reversal.
 
 ## Independent pulses and clocks
 
-`PulseSequence(pulses...; offset=0, delay=0)` combines independent full controls.
-The first child delay is measured from sequence onset; subsequent delays are
-gaps after the previous child. Active children supply their full offset; gaps
-return the sequence offset. The enclosing sequence duration includes child gaps
-and excludes its own delay. Nested clocks remain local to the immediate parent.
+Use `PulseSequence(pulses...; offset=0, delay=0)` for independent full pulses.
+Use `EnvelopeSequence` above for pieces of one envelope.
 
-`Pulse(e, frequency; phase=0, reference=:pulse, ...)` mixes complex I+iQ as
-`offset + amplitude*(I*cos(θ)-Q*sin(θ))`; amplitude and offset must be real.
-Frequency is cycles per time unit and phase is radians. `reference=:sequence`
-uses the immediate parent's clock, including the child's delay; standalone it
-uses input time. Outside a Pulse's closed window, evaluation returns its offset.
-`pulse_tstops` returns boundaries, joins and knots shifted by placement.
+- First child delay is from sequence onset; later delays are gaps after the
+  preceding child. Duration includes gaps but excludes the sequence's own delay.
+- Active children supply their complete offsets; gaps use the sequence offset.
+  Nested clocks are local to the immediate parent.
+- `Pulse(e, frequency; phase=0, reference=:pulse, ...)` mixes complex `I+iQ`:
+  `offset + amplitude*(I*cos(θ)-Q*sin(θ))`. Here amplitude/offset must be real.
+- Frequency is cycles/time; phase is radians. `reference=:sequence` uses the
+  immediate parent clock including child delay; standalone it uses input time.
+- `pulse_tstops` gives placed boundaries, joins and knots for solver stops.
 
 ## Custom functions, parameters and saved pulses
+
+This continuation of the pulse examples defines and edits a normalized callback:
 
 ```julia
 custom = Envelope((p,u)->p.level*u^2, (;level=.4); duration=10., rise=(0.,10.))
 changed = setpath(custom, "parameters/level", .8)
 ```
 
-Custom callbacks receive `(parameters, normalized_time)`. Constructor endpoint
-validation can call the callback; evaluation checks finite scalar output.
-There is no callable-arity guessing. To migrate an old physical callback
-`oldf(p,t,d)`, explicitly use `(p,u)->oldf(p,u*T,T)` with `duration=T`.
-DRAG uses normalized derivative `g′(u)` with coefficient `beta/T`; stretching
-preserves the complete I/Q field. Region selection samples that field and does
-not insert an extra derivative factor.
-
-`parameters` and `calibration_parameters` expose physical slash paths such as
-`envelope/sigma`, `envelope/times/2`, and `envelope/segments/1/scale`; caches and
-normalized shape fields are excluded. Pulse `duration` and `envelope/duration`
-refer to one timing target; duplicate calibration writes through aliases fail.
-Derived sequence totals cannot be selected independently. Current calibration
-coordinates remain finite real scalars; complex scales can be edited directly.
-
-`save_pulse` / `load_pulse` use versioned records. New wrapper, shape and region
-IDs store normalized configuration and reconstruct caches. Old v1 physical-time
-records load into private compatibility envelopes, preserving physical widths,
-off-center Gaussians, callback conventions, interpolation and ramp reversal even
-when evaluation duration changes. They acquire no inferred region metadata and
-do not silently adopt new stretching rules. Old source calls must migrate
-explicitly; loading old files is a separate compatibility path.
-
-Native JLD2 callable persistence requires compatible definitions and trusted
-files. Portable device bundles require registered callable codecs and explicit
-opt-in for bundled Julia code. See [Persistence](@ref).
-
-A runnable example is `docs/examples/pulses.jl`. Existing research notebooks are
-not automatically rewritten during this breaking alpha API migration.
+- Callbacks receive `(parameters, normalized_time)` without arity guessing.
+  Constructors may call endpoints; evaluation requires finite scalar output.
+- Migrate `oldf(p,t,d)` explicitly as `(p,u)->oldf(p,u*T,T)` with `duration=T`.
+- DRAG uses normalized `g′(u)` and coefficient `beta/T`: stretching preserves
+  the complete I/Q field. Region selection adds no derivative factor.
+- Physical slash paths include `envelope/sigma`, `envelope/times/2` and
+  `envelope/segments/1/scale`; normalized fields and caches are excluded.
+- `duration` and `envelope/duration` alias one target; duplicate fitting writes
+  fail. Derived sequence totals are not selectable. Fitting coordinates are
+  finite real scalars; direct edits can set complex scales.
 
 ## Persistent recipes and compiled waveforms
 
-`PulseRecipe(envelope; kwargs...)` owns the pulse definition; `Pulse(recipe)`
-compiles it once. Existing `Pulse(envelope; kwargs...)` and
-`PulseSequence(children...; kwargs...)` constructors remain available.
-`PulseSequence` now returns a `Pulse` whose `recipe isa PulseSequenceRecipe`;
-use recipe dispatch instead of testing `isa PulseSequence`.
+`PulseRecipe(envelope; kwargs...)` owns a definition; `Pulse(recipe)` compiles it.
+Convenience `Pulse(envelope; ...)` remains available. `PulseSequence` returns a
+`Pulse` with `recipe isa PulseSequenceRecipe`; dispatch on recipes, not the constructor.
 
-`parameters(pulse)` returns its exact cached physical `NamedTuple`. Keys are flat
-canonical names, including component envelope fields, for example
-`parameters(pulse)[Symbol("envelope/segments/1/shape/sigma")]`.
-`calibration_parameters(pulse)` retains the flat `path => (path,value)` discovery
-contract. Segment starts and sequence durations follow component durations and
-cannot be selected independently. Gate paths also accept segment envelope fields
-without the `shape/` segment when unambiguous.
+This continuation shows evaluation-time physical overrides:
 
 ```julia
 pulse = Pulse(Gaussian(2.; duration=10.); amplitude=0.3)
@@ -189,17 +174,32 @@ pulse.f(5.; parameters(pulse)...)
 pulse(5.; duration=20., envelope=(sigma=2.,))
 ```
 
-Duration-only edits stretch physical widths, DRAG beta, and interpolation nodes.
-An explicitly supplied width remains its supplied physical value, even when equal
-to its original default. Flat parameter splats specify all supplied physical
-fields explicitly. Unknown and structural keyword fields throw. `recipe`, `f`,
-and cached `parameters` cannot be edited with `setpath`; physical edits return a
-fresh compiled pulse.
+- `parameters(pulse)` returns its exact cached physical `NamedTuple`, with flat
+  canonical keys such as `Symbol("envelope/segments/1/shape/sigma")`.
+- `calibration_parameters` returns `path => (path, value)`. Segment starts and
+  total sequence durations follow children; gate paths may omit `shape/` when
+  unambiguous.
+- An explicitly supplied width stays physical, even if equal to its original
+  default. Flat parameter splats explicitly supply every included field.
+- Unknown/structural keywords throw. `recipe`, `f` and cached `parameters` are
+  not editable with `setpath`; physical edits return a freshly compiled pulse.
+- Slepian bandwidth and explicit custom-state edits require `setpath` and
+  recompilation; unchanged defaults still work in `parameters(pulse)...`.
+- Builtin samples and explicit custom state are independently captured in
+  immutable storage. Opaque mutable closure captures are outside reproducibility.
 
-Built-in sample data and explicit custom state are captured independently in
-immutable storage. Custom callbacks retain `f(parameters,u)` with normalized
-`u`; mutable opaque closure captures remain outside reproducibility guarantees.
-Slepian bandwidth and custom-state changes require `setpath` and recompilation;
-unchanged defaults can still be passed through `parameters(pulse)...`.
-Standalone pulse records now store version-3 recipes and compile fresh callables
-on load. Version-1 physical and version-2 normalized records remain readable.
+## Save and migrate a pulse
+
+- Current standalone records store version-3 recipes and compile fresh callables
+  on load; version-1 physical and version-2 normalized records remain readable.
+- Old v1 adapters preserve physical widths, off-center Gaussians, callback
+  conventions, interpolation and ramp reversal as duration changes. They infer no
+  regions and adopt no normalized stretching rules.
+- Migrating old source calls is separate from loading old files; existing research
+  notebooks are not rewritten automatically.
+- Native JLD2 callable loading needs trusted files and compatible definitions.
+  Portable bundles require callable codecs and explicit code-loading consent.
+
+See [saving and loading](persistence.md), the [pulse API](../reference/gates.md),
+and runnable `docs/examples/pulses.jl`. Next, [bind controls](gate_recipes.md) or
+[select calibration paths](calibration.md).

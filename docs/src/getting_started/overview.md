@@ -25,19 +25,26 @@ The package requires Julia 1.11 or newer in the Julia 1.x series. CI tests Julia
 package versions.
 Use one project environment consistently when running scripts and notebooks.
 
-## The workflow
+## From a physical question to a result
 
-1. Construct components and register them with a `QuantumDevice`.
-2. Define a `Recipe` and build its numerical model.
-3. Define a `GateRecipe` with controls and optional interaction terms.
-4. Build the gate or compile it against a compatible cached model, then evolve it.
-5. Calibrate selected control parameters when needed.
+Start with [one controlled qubit rotation](quickstart.md): define a model and a
+pulse, prepare the Hamiltonian, then inspect population transfer and gate quality.
+You can later add coupled components or fit pulse parameters with the same
+workflow. All public names live in `QuantumDevices`; import QuantumToolbox
+explicitly when using its operators or kets.
 
-All public names live in `QuantumDevices`. Import QuantumToolbox explicitly for
-operators, initial states, and solvers. No Circuits or Dynamics submodule is needed.
+| Object | Role in your calculation |
+| --- | --- |
+| `QuantumDevice` | Physical components and editable registries of definitions |
+| `Recipe` | Definition of the model construction and retained states |
+| `NumericalModel` | Built numerical Hamiltonian, operators and states |
+| `GateRecipe` | Physical controls and driven terms applied to a model definition |
+| `PreparedGate` | Captured numerical reference model, controls and parameter values |
+| `GateEvolution` | Recorded evolution for inspecting populations and gate matrices |
+| `CalibrationResult` | Fitted candidate and optimizer outcome, requiring validation |
 
-See the [workflow diagrams](workflow.md) for the relationships between device
-registries, model builds, gates, numerical captures and saved bundles.
+A definition records what to calculate; building performs numerical construction;
+evolving produces a result. See [the workflow](workflow.md) for these transitions.
 
 ## Units and labels
 
@@ -47,8 +54,14 @@ time** (GHz for time in ns). Pass frequency values directly to constructors.
 conversion. For direct QuantumToolbox evolution, use `make_hamiltonian(...; scalar=2pi)`.
 Carrier frequencies use cycles per time and phases use radians. See [conventions](../explanations/conventions.md).
 
-Tensor order follows component order. Dressed-state labels are tuples of
+For automatic component inputs, tensor order follows component order; explicit
+grouped inputs precede uncovered components. Dressed-state labels are tuples of
 zero-based local **energy levels**, while Julia array indices are one-based.
 These labels need not match a qubit's computational basis indices.
 
-Continue with the [quickstart](quickstart.md).
+Continue with the [quickstart](quickstart.md). The Usage Guide follows
+[symbolics](../user_guide/symbolics.md), [components](../user_guide/components.md),
+[recipes](../user_guide/recipes.md) and [numerical models](../user_guide/models.md),
+then [gates](../user_guide/gates.md), [devices](../user_guide/devices.md),
+[analysis tools](../user_guide/analysis_tools.md) and
+[saving and loading](../user_guide/persistence.md).

@@ -1,160 +1,105 @@
 # How the workflow fits together
 
-The package has three main layers: **physical definitions**, **numerical captures**,
-and **results**. A `QuantumDevice` owns physical components and editable registries;
-a model `Recipe` selects what to construct. A `GateRecipe` adds controls and driven
-terms, while a `QuantumGate` holds that working recipe and optional calibration.
+After the [first rotation](quickstart.md), use this page to see where a physical
+definition becomes a numerical calculation and where its result is interpreted.
+Each transition has a separate purpose; a recipe itself cannot be evolved.
 
-## Define, build, evolve, inspect
+## Build a model and choose a calculation
 
-```mermaid
-flowchart TD
-    accTitle: Model construction and gate evolution
-    accDescr: Model build and gate build are separate entry points. Gate evolution is followed by measurement projection.
-    subgraph model_build[Model build]
-        model_inputs["QuantumDevice + Recipe"] -->|"build(device, recipe)"| model[NumericalModel]
-    end
-    subgraph gate_build[Gate build and evolution]
-        pulses["Pulse → Control"] --> definition["GateRecipe: model definition + controls + terms"]
-        definition --> gate[QuantumGate]
-        gate -->|"build(device, gate)"| prepared["PreparedGate: captured reference model"]
-        prepared -->|"evolve(prepared)"| result[GateEvolution]
-        result -->|"gate_matrix / unitary / idle_phases"| outputs["Matrices, phases, leakage analysis"]
-    end
-```
-
-The two `build` calls above are separate entry points. Building a gate assembles
-its reference model and the complete operator products its driven terms require;
-it does not automatically reuse a separately built `NumericalModel`.
-
-```julia
-idle = Recipe(device, components; name=:idle)
-idle_model = build(device, idle)
-
-# controls contains Control objects pairing physical variables with pulses.
-definition = GateRecipe(idle; controls=controls, terms=terms)
-gate = QuantumGate(:X, definition)
-prepared = build(device, gate)
-result = evolve(prepared)
-M = gate_matrix(result; states=computational_states)
-```
-
-This sketch assumes the physical components, controls, terms and output states
-have already been defined. Follow the [quickstart](quickstart.md) for a runnable
-example. Propagation uses the full retained model space; projecting the result
-selects what you measure, including any loss into states outside that selection.
-Built-in `evolve` handles the conversion from frequency units to angular units.
-
-[Calibration](../user_guide/calibration.md) branches from a gate definition:
-`CalibrationProblem` → `solve` → `CalibrationResult`. A result captures a candidate
-and optimizer status; it is not automatic proof of a successful calibration.
-
-## Register to share; detach to copy
+`Recipe` selects device inputs, interactions and retained states. Building it
+produces the Hamiltonian and states used by spectral and gate calculations.
 
 ```mermaid
 flowchart TD
-    accTitle: Shared model recipes and independent captures
-    accDescr: Registration extracts the model definition into a shared device registry. Detach copies the current definition. Earlier captures stay independent.
-    embedded["QuantumGate with embedded model Recipe"] -->|"add_gate!(device, gate)"| registered["Registered working gate: model_recipe is a Symbol"]
-    registered -->|"resolve model name"| shared["device.recipes: current shared definition"]
-    registered -->|"detach(device, gate)"| independent["Independent gate copy with embedded definition"]
-    shared -.->|"copy current definition"| independent
-    captures["Earlier PreparedGate and calibration captures"] --> unchanged["Remain unchanged by working edits"]
+    accTitle: Build once and inspect a model
+    accDescr: Build a Recipe in a device context to get a NumericalModel, then inspect its spectrum or use it to compile compatible controls.
+    inputs["device + model_recipe"] --> build["build(device, model_recipe)"]
+    build --> model["NumericalModel"]
+    model --> uses["Inspect: model.spectrum<br/>States: state(model, label)<br/>Reuse: make_hamiltonian<br/>(model, gate_recipe)"]
 ```
 
-```julia
-add_recipe!(device, idle)       # optional explicit model registration
-add_gate!(device, gate)         # default gate registry key is gate.name
-model_name = gate.recipe.model_recipe
-shared = device.recipes[model_name]
-independent = detach(device, gate)
-```
+Follow [the coupled-model tutorial](../tutorials/coupled_models.md) for spectra.
+Reuse keeps the captured basis and operating point; see
+[model reuse](../explanations/model_reuse.md) for compatibility and required
+operator products. A fresh gate build constructs its own reference model.
 
-Registration extracts an embedded model definition into `device.recipes` and
-changes the supplied gate's working recipe to refer to a `Symbol`. Equivalent
-registered content is reused, so `model_name` can be an existing name. Conflicting
-content at the embedded recipe's name is rejected. Omitting a model recipe name
-generates a UUID stored as a `Symbol`; a descriptive name such as `:idle` is easier
-to recognize. Recipe fingerprints filter candidates; registration also checks
-complete equivalence.
+## Connect a pulse to the Hamiltonian
 
-Registered working gates resolve the current shared definition when built.
-`detach` resolves that definition now and returns an independent copy without
-removing or modifying the original. The copy embeds its model definition, but
-building it still requires a device providing the physical components. Earlier
-`PreparedGate` objects and calibration snapshots remain independent captures;
-editing a working definition does not update them.
-
-See [gate registration](../user_guide/gates.md#Register-and-share-a-model-recipe)
-for details on gate-only parameter defaults and ownership.
-
-## Reuse a model for simultaneous controls
+A pulse becomes a physical control when `Control` pairs it with a scalar target.
+`terms` optionally adds driven operator expressions to the reference Hamiltonian.
 
 ```mermaid
 flowchart TD
-    accTitle: Compile simultaneous gates against a cached model
-    accDescr: Compatible gates merge and compile against a cached idle model to form one simultaneous Hamiltonian, with the idle included once.
-    gates["gate_1 + gate_2"] --> merged["Merged simultaneous definition"]
-    merged --> compile["make_hamiltonian(idle_model, merged; device=device)"]
-    model["Compatible idle_model: cached basis and products"] --> compile
-    device["Owning device: resolve registered names"] --> compile
-    compile --> hamiltonian["One H(t): idle once + both sets of drives"]
+    accTitle: Assemble a physical gate definition
+    accDescr: A pulse and physical scalar target form a Control. GateRecipe combines controls, a model recipe and optional Interaction terms.
+    inputs["Pulse + scalar target"] --> control["Control<br/>(name, target, pulse)"]
+    control --> gate["GateRecipe(model_recipe;<br/>controls, terms)"]
+    gate --> meaning["model_recipe: reference H<br/>controls: replace scalar values<br/>terms: extra driven operators"]
 ```
 
-```julia
-merged = gate_1 + gate_2
-H = make_hamiltonian(idle_model, merged; device=device)
-```
+- A control replaces its target's full value; `offset` sets its baseline.
+- `duration=nothing` follows the last control endpoint; `duration=T` fixes it.
+- Extra terms drive evolution without changing the reference spectrum or labels.
 
-Here `H` is a Hamiltonian, not a `PreparedGate`. The device resolves registered
-model names. Compilation reuses the captured basis and complete operator products;
-it does not build a new numerical model. Basis choices, effective reference
-assignments and defaults must be compatible. Missing products require an explicit
-rebuild with the gate terms. A freshly edited shared definition therefore need
-not be compatible with an older cached model.
+See [pulses](../user_guide/pulses.md) and
+[gate preparation](../user_guide/gate_recipes.md) for complete examples.
 
-The idle Hamiltonian appears once. Controls and additional terms are combined,
-with the longer duration retained. Identical pulses on the same coefficient are
-included once; conflicting pulses are rejected. Addition represents simultaneous
-physical controls, not time concatenation or a circuit/sequence API. See
-[simultaneous gates](../user_guide/gates.md#Merge-simultaneous-gates) and
-[model construction](../user_guide/models.md).
+## Prepare, evolve and interpret
 
-## Save the device or an independent gate
+`build(device, gate_recipe)` and `build(device, quantum_gate)` both return a
+`PreparedGate`; the latter uses the working `QuantumGate.recipe`.
 
 ```mermaid
 flowchart TD
-    accTitle: Device and detached gate bundles
-    accDescr: Device saves use registry paths, independently of gate names. Detaching before standalone saving embeds the model definition.
-    device["Device chip: gate X at registry path operations/x"] -->|"save(device; path)"| bundle["devices/chip/gates/operations/x/gate.yaml"]
-    bundle -->|"load_device(folder)"| restored["Restored device and recipe registry"]
-    device -->|"detach(device, gate)"| detached["Independent gate X with embedded model definition"]
-    detached -->|"save(detached; path)"| standalone["gates/X/ standalone bundle"]
-    standalone -->|"load(folder)"| loaded["Independent gate; device context needed to build"]
+    accTitle: Choose an output from a prepared gate
+    accDescr: Build a physical gate in its device context, evolve the PreparedGate, then retrieve projected gate matrices or the full-space unitary. Hamiltonian compilation for direct solvers is explained in the accompanying text.
+    build["build(device, gate_recipe)"] --> prepared["PreparedGate"]
+    prepared --> result["evolve(prepared)<br/>GateEvolution"]
+    result --> inspect["gate_matrix(result; states)<br/>ordered amplitudes and leakage<br/>unitary(result)<br/>full-input evolution only"]
 ```
 
-```julia
-# Continue after registration above; device.name == :chip, gate.name == :X.
-move_gate!(device, :X, (:operations, :x))
-folder = save(device; path="devices")
-restored = load_device(folder)
-restored_gate = get_gate(restored, (:operations, :x))
+Built-in `evolve` applies `2π` once and retains the full model space. Projecting a
+matrix changes the measurement basis, not the propagation space; entries retain
+physical relative phases and leakage. Direct solvers need `scalar=2pi` when
+compiling a Hamiltonian in frequency units. Follow
+[evolution and result inspection](../user_guide/gates.md).
 
-standalone = save(detach(device, gate); path="gates")
-independent = load(standalone)
+## Fit a control and check the candidate
+
+```mermaid
+flowchart TD
+    accTitle: Turn a physical gate into a checked working gate
+    accDescr: Prepared gate, adjustable paths and an ordered target define a CalibrationProblem. Solving captures a CalibrationResult, validation returns a new checked result, and explicit adoption makes a QuantumGate.
+    inputs["PreparedGate + pulse paths<br/>ordered target matrix"] --> problem["CalibrationProblem"]
+    problem -->|solve| result["CalibrationResult<br/>candidate recipe and native solution"]
+    result -->|validate_calibration| checked["New CalibrationResult<br/>validation loss"]
+    checked --> adopt["QuantumGate(name, checked)<br/>working recipe and saved result"]
 ```
 
-`add_gate!(device, gate)` defaults to the key `gate.name`; an explicit key or tuple
-path may differ. Here `move_gate!` moves the previously registered `:X` entry
-without renaming the gate. The device bundle above stores the record at
-`devices/chip/gates/operations/x/gate.yaml`. The gate's name does not add another
-folder, and internal IDs such as `g1` are manifest references. Aliases of the same
-gate share a record at the first registry path in sorted traversal order.
+Inspect `result.solution.retcode` and the explicit validation loss before
+adopting a candidate. Solving does not establish useful gate behavior by itself.
+Continue with [calibration](../user_guide/calibration.md).
 
-A device bundle includes its physical context, recipe registry and gate paths.
-A detached standalone gate includes its current model definition, but needs a
-physical device context for a new build. Device child folders rely on shared
-bundle files and are not standalone exports. Loading restores saved objects;
-it does not build models, run calibration or evolve states. See
-[persistence](../user_guide/persistence.md) for the complete folder layout and
-supported payloads.
+## [Register to share; detach to copy](@id Register-to-share;-detach-to-copy)
+
+Registration changes a working gate to refer to a shared device recipe. `detach`
+returns an independent copy of the current definition; it does not remove the
+registered gate. Earlier prepared gates and calibration captures remain separate.
+See [gate registration](../user_guide/gate_ownership.md)
+for the complete procedure.
+
+## [Reuse a model for simultaneous controls](@id Reuse-a-model-for-simultaneous-controls)
+
+Compatible simultaneous gates can compile against an existing model. Their idle
+Hamiltonian appears once, and the captured basis and required complete operator
+products must already be compatible. Follow
+[model reuse](../explanations/model_reuse.md) for the
+supported calls and restrictions.
+
+## [Save the device or an independent gate](@id Save-the-device-or-an-independent-gate)
+
+Saving a device includes its physical context and registries. Saving an independent
+gate preserves its embedded definition, but building it still needs a compatible
+device. Loading restores objects without building, calibrating or evolving them.
+Follow [saving and loading](../user_guide/persistence.md) for bundle layout and
+runnable save/load procedures.

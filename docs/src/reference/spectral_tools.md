@@ -4,6 +4,9 @@ Hamiltonians/quasienergies use cycles per unit time. See the
 [Floquet and Stark guide](../user_guide/floquet.md) for units, phase conventions,
 zone seams, tracking and portability limits.
 
+Start with a complete periodic-drive example in that guide; use the blocks below
+for exact inputs and returned results.
+
 ## Periodic drives
 
 ```@docs

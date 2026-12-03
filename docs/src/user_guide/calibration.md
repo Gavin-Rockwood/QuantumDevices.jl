@@ -1,16 +1,11 @@
 # Gate calibration
 
-`CalibrationProblem` captures a prepared reference model and ordered independent
-coordinates: direct pulse paths, or explicitly declared Symbolics variables. `solve(problem, algorithm)` returns a `CalibrationResult`: its recipe
-is ready to inspect or adopt, and its `.solution` is the untouched native optimizer
-result. Wrapping performs no extra evolution or model build. `solve` is re-exported
-from SciMLBase, so `using QuantumDevices` supplies the same function.
+Fit pulse parameters against an ordered target matrix, then validate the candidate.
+Start with [gate preparation](gate_recipes.md) and
+[evolution](gates.md); the setup below isolates one amplitude for the
+[quickstart's X rotation](../getting_started/quickstart.md).
 
 ## Start with a small physical problem
-
-This self-contained setup isolates the amplitude of the same constant-drive X
-rotation used in the [evolution guide](gates.md). Construction is cheap; the solve
-is shown as an explicit next action rather than run during documentation builds.
 
 ```@example calibration_setup
 using QuantumDevices
@@ -32,6 +27,10 @@ problem = CalibrationProblem(prepared,["drive/amplitude"],target;
 problem.paths
 ```
 
+The output selects `drive/amplitude`. With `H=A X` in GHz and duration 1 ns,
+the ideal amplitude is 0.25. Construction is cheap; the following continuation
+runs the optimizer and validation explicitly, outside documentation execution:
+
 ```julia
 result = solve(problem;maxiters=60) # default bound-aware NLopt Nelder–Mead
 result.solution.retcode
@@ -40,32 +39,45 @@ checked.validation.loss
 accepted = QuantumGate(:X,checked)
 ```
 
-The ideal amplitude is .25 in these units. Inspect the return code and an explicit
-validation before adopting a result. The full tutorials extend this workflow to
-[transmon rotations and a sideband](../tutorials/transmon_resonator_control.md)
-and [coupler exchange](../tutorials/tunable_coupler_control.md), where leakage,
-relative phases and basis convergence become central.
+Inspect the native return code and validation loss before adopting a candidate.
+A solved candidate alone does not establish a successful or converged fit.
 
-```julia
-import SciMLBase
-problem = CalibrationProblem(prepared, ["drive/amplitude"], target;
-    states=[(0,), (1,)], lb=[0.0], ub=[0.5],
-    evolution_settings=(; abstol=1e-9, reltol=1e-9))
-result = solve(problem, algorithm; maxiters=100)
-candidate = result.recipe
-result.solution.retcode
-result.solution.objective       # optimizer reported, not revalidated
+```mermaid
+flowchart TD
+    accTitle: Fit and validate physical controls
+    accDescr: Solve a calibration problem to capture a candidate, then validate with an explicit evolution.
+    inputs["prepared + pulse paths<br/>target + ordered states"] --> problem["CalibrationProblem"]
+    problem --> result["solve(problem)<br/>CalibrationResult"]
+    result --> checked["result.solution.retcode<br/>validate_calibration(result)<br/>new result with validation loss"]
+    checked --> working["QuantumGate(name, checked)<br/>explicit adoption"]
 ```
 
-The result retains ordered `coordinates`, owned `fitted_values`, affected physical
-`paths`, concrete input `states`, the `target` matrix
-in that same order, and `state_keys` when the inputs have complete occupation
-labels. Explicit ket or mixed inputs have `state_keys=nothing`; their original
-selection remains in `provenance.original_states`. Default labels are recorded
-only when tracked reference rows prove their order. `virtual_z` is currently
-`nothing`: no phase correction is fitted or applied.
+`solve` is the re-exported SciMLBase function. It returns a `CalibrationResult`
+with a concrete `.recipe` and untouched native `.solution`; capturing the result
+runs no extra evolution or model build.
+
+Relevant keywords:
+
+- `states`: ordered target inputs, specified on the problem, not in evolution settings.
+- `lb=nothing`, `ub=nothing`: coordinate bounds; the example uses `[.1, .4]`.
+- `evolution_settings=(;)`: ODE options and physical evolution choices.
+- `objective=gate_infidelity`: leakage-sensitive physical loss; see below.
+- `maxiters=60` in the shown solve: for default NLopt, maximum objective
+  evaluations, not simplex iterations.
+
+Inspect the captured result:
+
+- `coordinates`, owned `fitted_values`: optimizer order and accepted values.
+- `paths`: affected physical fields; `states`, `target`: the fixed matrix order.
+- `state_keys`: complete occupation labels where proven by reference tracking;
+  explicit ket/mixed selections use `nothing`, retaining the original selection
+  in `provenance.original_states`.
+- `solution.retcode`, `solution.objective`: native optimizer status/objective,
+  distinct from validation. `virtual_z=nothing`: no phase correction is fitted.
 
 ## One calibration per working gate
+
+This continuation contrasts the captured candidate with the current working gate:
 
 ```julia
 gate = QuantumGate(:X, result)
@@ -74,20 +86,19 @@ replay = evolve(gate.calibration)  # captured candidate and evolution settings
 working = evolve(device, gate)    # current editable gate.recipe
 ```
 
-`QuantumGate(name, recipe)` creates an uncalibrated working gate with
-`calibration=nothing`. Adopting a result makes an independent working copy of its
-recipe; editing that copy cannot change the result snapshot. A MaxIters/failed
-solve with valid pulse values still produces a candidate result, but adoption
-requires `QuantumGate(name, result; allow_unsuccessful=true)` explicitly. No
-constructor runs a validation evolution or changes the native return code.
-
-There is one singular calibration, with no named repository, implicit latest
-selection, or named add/replace API. To replay a result, use `evolve(result)`;
-there is no device-free `evolve(gate)` shortcut that might silently replay a stale
-working recipe. Replay uses captured settings and inputs; explicit evolution
-keywords override them. The current working recipe always uses the device path.
+- `QuantumGate(name, recipe)` is uncalibrated (`calibration=nothing`). Adopting
+  a result copies its working recipe independently of the snapshot.
+- Unsuccessful/MaxIters candidates with valid pulse values remain inspectable.
+  Adoption requires `allow_unsuccessful=true`; constructors neither validate nor
+  change native status.
+- One gate holds one calibration, without named/latest selection APIs.
+  `evolve(result)` replays captured settings/inputs; explicit keywords override them.
+- Current working definitions use `evolve(device, gate)`; there is no device-free
+  `evolve(gate)` shortcut. See [working ownership](gate_ownership.md).
 
 ## Explicit validation
+
+Continue from `result` to reevaluate with tighter ODE tolerances:
 
 ```julia
 checked = validate_calibration(result;
@@ -98,27 +109,31 @@ checked.validation.evolution
 @assert result.validation === nothing
 ```
 
-Validation performs one explicit evolution, evaluates the captured objective and
-target in the fixed state order, and returns a new independently captured result.
-Its settings and optional saved evolution are under `.validation`. The original
-result and optimizer-reported objective remain unchanged. Validation does not
-silently change the fit's replay defaults or certify nonlinear constraints for
-an arbitrary backend. Pulse constructors and calibration box feasibility remain
-mandatory when constructing results.
+Validation runs one evolution against the captured objective/target/state order,
+returning a new result. It preserves the native solution and original result.
 
-For raw optimizer access, use `solve(problem.problem, algorithm; ...)`.
-A native result can later be captured with `CalibrationResult(problem, raw)`;
-`result.solution === raw`. Invalid/nonfinite/out-of-box optimizer parameters throw
-on wrapping rather than fabricate a usable recipe. `calibrated_recipe(problem,
-values)` remains available for external/raw parameter studies.
+- `.validation` holds validation settings, loss and optional saved evolution.
+- Validation changes no replay defaults and certifies no arbitrary nonlinear
+  backend constraints; constructors and calibration box feasibility still apply.
+- Raw access: `solve(problem.problem, algorithm; ...)`, then capture with
+  `CalibrationResult(problem, raw)` while preserving `solution === raw`.
+- Invalid/nonfinite/out-of-box native values throw on capture.
+  `calibrated_recipe(problem, values)` supports explicit raw parameter studies.
+
+## Optimizer choice
+
+- Default `solve(problem; ...)` uses NLopt `LN_NELDERMEAD`, directly respecting
+  box bounds without coordinate transforms. Only `using QuantumDevices` is needed.
+- `solve(problem, algorithm; ...)` uses an explicitly loaded compatible SciML
+  backend, retaining its own keyword semantics, native results and callbacks.
+- Bounds and general constraints differ; choose a constrained backend when needed.
+  There is no public `calibrate` helper or backend registration API.
 
 ## Native optimization backends
 
-`CalibrationProblem(...; adtype=SciMLBase.NoAD(), function_kwargs=(;))`
-constructs a native `OptimizationFunction`. Supply native hooks such as `grad`,
-`hess`, `hv`, `fg`, `cons`, and `cons_j` in `function_kwargs`; native problem
-options such as `lcons/ucons` stay at construction level, while callbacks,
-iteration limits and backend solve options belong to `solve`.
+Advanced illustration: supply the existing `prepared`/`target`, selected `paths`,
+matching `lower`/`upper` vectors and a valid objective derivative `gradient!`.
+Load the chosen solver package before using its algorithm:
 
 ```julia
 import OptimizationOptimJL
@@ -129,49 +144,45 @@ result = solve(problem,
     OptimizationOptimJL.Fminbox(OptimizationOptimJL.LBFGS()); maxiters=30)
 ```
 
-`gradient!(g,x,p)` must be a valid derivative of this objective. Hessian and
-constraint hooks keep their native SciML signatures. Load the chosen
-Optimization-compatible solver package to activate its methods; there is no
-QuantumDevices backend registration or hidden algorithm choice. Native results,
-return codes and callbacks remain inside `.solution` unchanged.
-
-Optional ADTypes choices pass through, for example
-`ADTypes.AutoFiniteDiff(; absstep=1e-5, relstep=1e-5)` when the user's environment
-loads ADTypes, FiniteDiff and its OptimizationBase extension. These are not new
-mandatory dependencies. Configuration does not make the fixed complex
-QobjEvo/ODE/recipe pipeline universally compatible with dual numbers or
-reverse-mode AD. There is no silent differentiation fallback.
-
-Raw objective probes may cross optimizer boxes without clipping when the pulse
-is physically valid. `calibrated_recipe` and result construction still enforce
-bounds; invalid durations, ramp geometry and nonfinite values still throw.
-Choose finite-difference steps/directions within true physical domains and check
-that inner ODE error is smaller than the differences being measured.
+- `adtype=SciMLBase.NoAD()`, `function_kwargs=(;)`: build a native
+  `OptimizationFunction`. Hooks such as `grad`, `hess`, `hv`, `fg`, `cons`,
+  `cons_j` keep native signatures; `gradient!(g,x,p)` differentiates this objective.
+- `lcons/ucons`: native problem-construction options. Callbacks, iteration limits
+  and backend solve options belong on `solve`.
+- Optional `ADTypes.AutoFiniteDiff(; absstep=1e-5, relstep=1e-5)` needs ADTypes,
+  FiniteDiff and the OptimizationBase extension in the user's environment.
+- No differentiation fallback makes the complex QobjEvo/ODE/recipe pipeline
+  universally compatible with dual numbers or reverse-mode AD.
+- Raw probes can cross box bounds without clipping if physically valid.
+  Recipe/result construction still enforces bounds; invalid geometry/nonfinite
+  values throw. Keep finite differences inside physical domains and above ODE error.
 
 ## Physical objective and energy origin
 
-The default loss includes leakage:
-`1 - (tr(M'M) + abs2(tr(T'M))) / (d*(d+1))`. `T` is unitary in the supplied
-state order; `M` is the projected physical propagator, with columns never
-renormalized. Relative/local/conditional phases count; global phase cancels.
-A custom objective has signature `objective(target_matrix, projected_operator)`.
+For a unitary target `T` and projected physical propagator `M` in the same order,
+the default loss is:
 
-Use `evolution_settings=(; remove_vacuum=true, abstol=1e-4, reltol=1e-4)`
-to retain a constant reference-vacuum energy subtraction in returned evolution.
-It changes only the global origin and leaves default gate infidelity unchanged.
-`energy_shift=:auto` is restored relative to that origin. Neither option is
-forwarded to optimizer or native ODE-solver keywords. Target inputs belong in the
-constructor's `states`, not inside `evolution_settings`.
+```math
+1-\frac{\operatorname{tr}(M^\dagger M)+|\operatorname{tr}(T^\dagger M)|^2}{d(d+1)}.
+```
 
-The problem compiles its fixed Hamiltonian matrices and coefficient functions once.
-Each objective evaluation passes new pulse values through the `QobjEvo` runtime
-parameters and updates pulse stops and duration. It reuses the captured input and
-output basis; accepted results still materialize a concrete recipe for ordinary
-reevaluation. `evolution_settings.params` is reserved for calibration's trial pulse
-values and is rejected. Solver callbacks must not assume a public `integrator.p`
-layout. Ordinary `evolve` retains its solver `params` forwarding behavior.
+- Columns retain leakage without renormalization. Relative/local/conditional
+  phases count; global phase cancels. Custom objectives take
+  `objective(target_matrix, projected_operator)`.
+- `remove_vacuum=true` in `evolution_settings` retains a constant reference-vacuum
+  energy subtraction without changing default infidelity. `energy_shift=:auto`
+  restores integration-centering phase relative to that origin.
+- Energy-origin choices are physical evolution options, not optimizer/native ODE
+  keywords. See [conventions](../explanations/conventions.md).
+- Fixed matrices/coefficients compile once; each objective updates runtime pulse
+  values, stops and duration while retaining the input/output basis. Accepted
+  results materialize concrete recipes for ordinary reevaluation.
+- `evolution_settings.params` is reserved and rejected. Callbacks must not assume
+  a public `integrator.p` layout; ordinary `evolve` still forwards solver params.
 
 ## Continue a fit
+
+This continuation starts from the result's owned fitted coordinates:
 
 ```julia
 next_problem = CalibrationProblem(result;
@@ -179,51 +190,27 @@ next_problem = CalibrationProblem(result;
 next_result = solve(next_problem; maxiters=100)
 ```
 
-This starts from the owned fitted coordinates and retained mapping, reusing the
-captured physical model. It
-retains the original state/target order, bounds and solve settings; evolution
-overrides merge, preserving options such as `remove_vacuum`. Explicit
-`function_kwargs` replace all derivative hooks. Validation settings do not become
-warm-start defaults. Valid unsuccessful candidates can also seed another solve.
-
-`CalibrationProblem(result, paths, target; ...)` explicitly selects direct physical
-coordinates, even when the paths look unchanged. Explicitly supply `lb`, `ub`, and `function_kwargs` (use `nothing`, `nothing`,
-and `(;)` to reset them). Integrality and constraint bounds reset unless supplied
-again. Changing `adtype` with inherited hooks also requires explicit
-`function_kwargs`. The caller must adapt callbacks when changing parameter or
-target ordering; no mapping is guessed. Explicit `lb=nothing, ub=nothing` removes
-inherited box bounds.
-
-## Optimizer choice
-
-`solve(problem; maxiters=60)` uses NLopt's native bound-aware Nelder–Mead
-(`LN_NELDERMEAD`), without coordinate transforms. For this backend, `maxiters`
-limits objective evaluations, rather than simplex iterations. It requires only
-`using QuantumDevices`. Explicit `solve(problem, algorithm; ...)` selects any
-compatible loaded SciML backend with that backend's own requirements and keyword
-semantics. There is no public `calibrate` helper. Bounds and general constraints
-are distinct; select an appropriate constrained backend when needed.
-
-## Capture and persistence
-
-`settings` captures evolution, derivative/function configuration and native
-problem settings (including box/constraint bounds, integrality and sense).
-`provenance.prepared` holds one reference model/recipe/component context for
-replay; `provenance.objective` is the supplied metric. Avoid treating the cached
-numerical model as the only persistent physical definition.
-
-Arrays are ordinary owned data, not new read-only wrappers. Capture and gate
-adoption copy user recipes, states, targets and mutable settings independently;
-callables may still retain external mutable state. Native solutions can retain
-problems, closures and backend-private objects. Native JLD round trips depend on
-compatible code/dependencies; the complete-device folder format stores a portable summary plus owned settings, mappings and physical snapshots, with an optional trusted native checkpoint. No universal native solver-result migration is promised. Old QuantumGate/CalibrationRecord layouts and named storage APIs
-must be rebuilt or manually migrated. Historical compensated losses are not
-converted into physical fidelity.
+- Reuse the captured model, mapping, target/state order, bounds and solve settings.
+  Evolution overrides merge, including options such as `remove_vacuum`.
+- Explicit `function_kwargs` replace all derivative hooks. Changing `adtype`
+  with inherited hooks also requires explicit `function_kwargs`.
+- Validation settings do not become continuation defaults. Valid unsuccessful
+  candidates can seed another solve.
+- Explicit `CalibrationProblem(result, paths, target; ...)` resets coordinates,
+  even for identical-looking paths. Supply `lb`, `ub`, `function_kwargs`
+  explicitly; use `nothing`, `nothing`, `(;)` to reset them.
+- Integrality/constraint bounds reset on coordinate changes unless supplied again.
+  Adapt callbacks to the new parameter/target order; mappings are never guessed.
 
 ## Symbolic pulse parameterization
 
-Keep the gate's nominal pulses concrete. Declare the independent optimizer vector
-and its physical outputs on CalibrationProblem:
+Keep nominal pulses concrete; declare independent optimizer variables and their
+linked physical outputs on `CalibrationProblem`.
+
+Advanced two-control illustration: `prepared` has `q1_flux` and `coupler_flux`
+controls; `targetCZ`/`computational` define the same ordered target space.
+The excursion, idle, duration and gap names below are numerical setup inputs
+from that physical experiment, not variables created by this snippet:
 
 ```julia
 Symbolics.@variables Aq Ac T
@@ -245,54 +232,59 @@ collect(zip(refined.coordinates, refined.fitted_values))
 fitted_duration = getpath(refined.recipe, "q1_flux/duration")
 ```
 
-Use an ordered vector or tuple of `variable => initial` pairs. Dictionaries are
-rejected because native bounds, integrality, derivatives and `solution.u` use this
-exact coordinate order. Variables are atomic Num identities compared by Symbolics
-equality. The declaration's initial values materialize a captured starting candidate;
-they may differ from nominal pulse values without modifying the supplied gate.
-Expressions use only declared optimization variables and trusted scalar operations,
-never physical model defaults, runtime time or other field paths. Registered functions
-require their definitions/dependencies. Physical-symbolic offsets stay separate;
-provide a concrete nominal offset if it should be optimized.
+The optimizer has three coordinates and four physical outputs.
 
-`problem.coordinates` has three entries in this example. `problem.paths` has four
-canonical physical outputs, sorted for stable reporting in symbolic mode. They do
-not define optimizer order or dimension. `parameterization` captures the immutable
-mode/link map. Direct `CalibrationProblem(prepared, paths, target; ...)` remains
-available, with `coordinates == paths` in caller order and no generated symbols.
-`calibration_parameters(gate)` lists physical fields; there is no `parameters/T`
-selection. Mixed direct-path and symbolic declarations, or half mappings, throw
-before any keywords reach the native problem.
+- `variables`: ordered vector/tuple of atomic `variable => initial` pairs.
+  Dictionaries fail because bounds, derivatives, integrality and `solution.u`
+  depend on that exact order. Symbolics equality defines identity.
+- `links`: expressions using declared optimizer variables and trusted scalar
+  operations, not physical defaults, runtime time or other field paths.
+  Registered functions require their definitions/dependencies.
+- Initial values materialize an independent starting candidate and may differ
+  from nominal pulses. To optimize a symbolic physical offset, first supply a
+  concrete nominal offset.
+- `coordinates`: optimizer order. `paths`: canonical outputs sorted in symbolic
+  mode, not optimizer order/dimension. The immutable `parameterization` owns links.
+- Direct path mode keeps `coordinates == paths` in caller order. Discovery uses
+  `calibration_parameters(gate)`, not `parameters/T`. Mixed/half declarations fail
+  before native problem construction.
 
-Bounds apply to coordinates. For gap 10.5 ns, delays 0/5 ns and two 5 ns ramps,
-T in [40,120] gives a coupler duration T-10.5 with at least a 19.5 ns plateau.
-Constructors reject invalid durations, ramps and interpolation nodes; native finite
-differences can still encounter true geometry errors outside the box. No hidden
-penalty or clipping is introduced. All mapped fields update atomically, including
-nested sequences, interpolation nodes, carriers and custom Envelope parameters.
-Handwritten gradients/Hessians/constraints need the full chain rule.
+Geometry and capture:
 
-`result.fitted_values` is copied independently of mutable native `result.solution.u`.
-It owns the continuation seed; `result.settings.problem.initial_values` records that
-run's start. Chaining retains the mapping and coordinates without solving an inverse,
-including nonlinear/noninvertible links. The concrete recipe and replay remain fixed
-if native u changes later. Explicit new paths or variables/links request a coordinate
-reset even when they look unchanged: supply lb, ub and function_kwargs explicitly;
-integrality and constraint bounds reset unless supplied. Symbolic replacements must
-supply variables and links together. Model replacement retains mappings/fitted values
-and existing state-key/basis safeguards. Native solution identity, default/explicit
-backends, validation and guarded QuantumGate adoption retain their existing contracts.
+- Bounds apply to coordinates. With a 10.5-ns gap, delays 0/5 ns and 5-ns ramps,
+  `T∈[40,120]` gives the coupler duration `T-10.5` and at least 19.5-ns plateau.
+- Linked fields update atomically, including sequences, nodes, carriers and
+  custom envelope parameters. Constructors reject invalid geometry; finite
+  differences can still cross physical limits. No hidden penalties/clipping occur.
+- Handwritten derivatives/constraints need the complete chain rule.
+- Owned `fitted_values` seed continuation independently of mutable native
+  `solution.u`; `settings.problem.initial_values` records each run's start.
+  Noninvertible links require no inverse solve; later native edits change no replay.
+- Explicit new paths or variables/links reset coordinates using the rules above;
+  symbolic replacements require both declarations. Model replacement retains
+  mappings/fitted values with existing state-key/basis safeguards.
+- Analytic links compile once; candidates resolve fields and timing before solving.
+  Materialize pulse objects only for requested recipes and accepted provenance.
+- Slepian bandwidth, legacy fields and explicit custom callback state use isolated
+  per-candidate rebuilding outside callbacks. Inspect
+  `parameterization.runtime_mode`: `:scalar_parameters` or `:rebuild_candidate`.
+  Calibration support does not imply public scalar runtime binding for these fields.
 
-Ordinary analytic calibration compiles the Hamiltonian and symbolic parameter
-links once. Each candidate resolves all linked fields simultaneously, validates
-final geometry, and prepares timing before solving with canonical scalar runtime
-parameters. Candidate pulse objects are materialized only for requested recipes
-and accepted-result provenance. A custom objective keeps the signature
-`objective(target_matrix, projected_matrix)`.
+## Capture and persistence
 
-Slepian bandwidth, legacy physical envelope fields, and explicit custom callback
-state use the isolated candidate rebuilding route: affected definitions and cached
-weights are prepared once per candidate, outside the solver callbacks. Inspect
-`problem.parameterization.runtime_mode` (`:scalar_parameters` or
-`:rebuild_candidate`) to distinguish these modes. This route preserves calibration
-capability without implying that such fields support public scalar runtime binding.
+- `settings`: evolution, derivative/function and native problem settings,
+  including bounds, integrality and sense.
+- `provenance.prepared`: one captured model/recipe/component context;
+  `provenance.objective`: the supplied metric. The numerical model alone is not
+  the full persistent physical definition.
+- Recipes, states, targets and mutable settings copy independently; arrays remain
+  ordinary owned data. Callable external state is not frozen.
+- Native solutions may retain problems/closures/backend objects. JLD round trips
+  need compatible definitions; portable folders preserve a summary, settings,
+  mappings and physical captures, with optional trusted native checkpoints.
+- Old QuantumGate/CalibrationRecord layouts and named storage APIs need manual
+  migration/rebuilding; historical compensated losses are not physical fidelity.
+
+Continue to [save calibrated work](persistence.md) or the full
+[transmon/sideband](../tutorials/transmon_resonator_control.md) and
+[coupler-exchange](../tutorials/tunable_coupler_control.md) tutorials.
