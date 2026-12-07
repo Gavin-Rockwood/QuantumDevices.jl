@@ -20,18 +20,58 @@ canonical; this is documentation authoring, not an API redesign.
 
 Intentional limits:
 
-- Full original-size tutorial evolution and calibration remain opt-in and have
-  not been executed for this rebuild. Small examples are validated separately.
+- At the December 1 audit, full original-size tutorial evolution and calibration
+  had not been executed. The December 7 transmon–resonator record below updates
+  that scope; both complete tutorials have now been validated as recorded below.
 - Historical/unlisted files and backups are preserved. `version-unavailable 2.md`
   is byte-identical to the active fallback and has no inbound links.
 - The spectral backup describes obsolete APIs; surviving contracts remain in
   current docstrings. Historical cleanup is outside this change.
-- Original tutorial numerical code is unchanged from HEAD; only its narrative
-  was revised. Browser reflow was checked at increased device scale, not true zoom.
+- At the December 1 audit, original tutorial numerical code was unchanged from
+  HEAD; only its narrative was revised. That audit checked browser reflow at
+  increased device scale, not true zoom.
 
 Use brief explanations, small diagrams for relationships/workflows and bullets
 for keyword arguments. The [documentation style guide](documentation-style/README.md)
 provides the shared authoring contract.
+
+## Transmon–resonator tutorial validation — 2026-12-07
+
+- Reworked the tutorial into a step-by-step physical workflow while preserving
+  physical parameters and solver settings. The earlier one-line `.overrides`
+  correction aligns the example with the current API; no package API was added.
+- Executed only `transmon_resonator_control` at full size with four Julia threads.
+  Its five figures rendered, all three calibration results returned
+  `ReturnCode.Success`, and validation losses were approximately 0.0012794,
+  0.0003160 and 0.0002053. The Floquet resonance was 2.832307993 GHz with a
+  −37.654354 MHz Stark shift. The tunable-coupler full workflow was not run.
+- Final normal Documenter execution and VitePress production build passed.
+  Browser checks passed at 360, 768 and 1280 CSS px in light and dark themes
+  at normal zoom: all five images loaded, result and shift outputs and final
+  gate adoption were present, and native copy buttons remained available.
+  No page overflow, browser errors, preview banners or hidden-marker text was
+  found. The resonance figure uses a square 720 × 720 layout (1440 × 1440
+  raster pixels); its labels were reviewed in the generated figure.
+
+## Tunable-coupler tutorial validation — 2026-12-07
+
+- Reworked the coupler tutorial into the same step-by-step workflow while
+  preserving its physical parameters and solver settings. Computational kets
+  now use rendered mathematical notation.
+- Full execution returned `ReturnCode.Success` with population validation loss
+  0.0039090009. Both figures and the full four-input computational matrix were
+  generated. The coherent SWAP loss was 0.5492461; leakage was approximately
+  `[0.000000074, 0.0012411, 0.0013687, 0.1456281]` in computational input order.
+  These diagnostics demonstrate why the population fit alone does not validate
+  a coherent SWAP.
+- Normal Documenter execution and the VitePress production build passed. The
+  transmon–resonator full page was retained through a confirmed current-cache
+  hit; both complete tutorial pages include their numerical outputs.
+- Browser checks passed at 360, 768 and 1280 CSS px in light and dark themes
+  at normal zoom: both images loaded, the success result, computational matrix
+  and coherent diagnostics were present, six ket expressions rendered through
+  MathJax, and 28 native copy buttons remained available. No raw ket prose,
+  page overflow, browser errors, preview banners or hidden-marker text was found.
 
 ## Current diagram and navigation revision — 2026-12-02–03
 

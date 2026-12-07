@@ -103,7 +103,7 @@ end
     prepared = build(device, GateRecipe(recipe; duration=0.23))
     labels = [(0,0),(0,1),(1,0),(1,1)]
     result = evolve(prepared; states=labels, energy_shift=:auto, abstol=1e-11, reltol=1e-11)
-    energies = [stateenergy(prepared.model,label) for label in labels]
+    energies = [prepared.model.energies(label) for label in labels]
     expected = exp.(-2pi*im*0.23.*energies)
     physical = gate_matrix(result).data
     @test physical ≈ Diagonal(expected) atol=1e-8

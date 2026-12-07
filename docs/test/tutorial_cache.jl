@@ -2,6 +2,21 @@ using Test
 include(joinpath(@__DIR__, "..", "tutorial_cache.jl"))
 using .TutorialCache
 
+@testset "Tutorial selection" begin
+    names = ("transmon_resonator_control", "tunable_coupler_control")
+    for value in ("true", "all")
+        @test TutorialCache.selected_tutorials(value, names) == collect(names)
+    end
+    for value in ("false", "none")
+        @test isempty(TutorialCache.selected_tutorials(value, names))
+    end
+    for name in names
+        @test TutorialCache.selected_tutorials(name, names) == [name]
+    end
+    @test_throws ArgumentError TutorialCache.selected_tutorials("transmon_resonator", names)
+    @test_throws ArgumentError TutorialCache.selected_tutorials("", names)
+end
+
 @testset "Whole tutorial execution cache" begin
     mktempdir() do repository
         source = joinpath(repository, "fixture.jl")

@@ -11,7 +11,7 @@ and changing-coordinate calculations.
 - Keys are complete zero-based energy-level tuples. Grouped inputs precede
   automatic inputs, recursively flattened; retained keys are not renumbered.
 - `stateindex` returns zero-based energy rank, not a coordinate index.
-  `stateenergy` returns the corresponding energy.
+  `model.energies(key)` returns the corresponding energy in E/h units.
 - States, H and cached operators share construction coordinates, so
   `H * state ≈ energy * state`. Use coordinate kets only when H is diagonal.
 

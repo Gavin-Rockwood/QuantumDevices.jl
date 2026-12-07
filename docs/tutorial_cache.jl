@@ -3,6 +3,14 @@ using SHA, TOML, Pkg
 using Literate
 
 const FORMAT = "whole-tutorial-v1"
+
+function selected_tutorials(value, names)
+    value in ("true", "all") && return collect(names)
+    value in ("false", "none") && return String[]
+    value in names && return [value]
+    throw(ArgumentError("Invalid DOCS_RUN_TUTORIALS=$(repr(value)); expected true/all, false/none, or one of: $(join(names, ", "))"))
+end
+
 full_source(source) = replace(source, r"(?ms)^# cheap-docs-begin\n.*?^# cheap-docs-end\n" => "")
 cheap_source(source) = replace(source, r"(?m)^# cheap-docs-(?:begin|end)\n" => "")
 

@@ -8,7 +8,7 @@ end
 function _bare_drive_frequency(model,states,photon_order)
     photon_order isa Integer && !(photon_order isa Bool) && photon_order>0 || throw(ArgumentError("photon_order must be a positive integer"))
     length(states)==2 && all(s->s isa Tuple,states) && allunique(states) || throw(ArgumentError("supply two distinct complete occupation tuples"))
-    frequency=abs(stateenergy(model,states[2])-stateenergy(model,states[1]))/photon_order
+    frequency=abs(model.energies(states[2])-model.energies(states[1]))/photon_order
     isfinite(frequency) && frequency>0 || throw(ArgumentError("bare drive reference must be finite and positive"))
     return frequency
 end

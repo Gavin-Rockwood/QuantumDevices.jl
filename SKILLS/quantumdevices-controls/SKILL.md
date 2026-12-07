@@ -40,11 +40,11 @@ target = ComplexF64[0 1; 1 0]
 
 ## Retrieval and larger simulations
 
-For an existing physical model use `ψ = state(model, (1,0))` and `E = stateenergy(model, (1,0))` with complete zero-based occupation tuples in `model.eigensystem.components` order. `model.energies[1]` is instead a one-based energy-order lookup. Nonzero-frequency qubit/transmon eigenstates need not equal coordinate `basis` kets.
+For an existing physical model use `ψ = state(model, (1,0))` and `E = model.energies((1,0))` with complete zero-based occupation tuples in `model.eigensystem.components` order. `model.energies[1]` is instead a one-based energy-order lookup. Nonzero-frequency qubit/transmon eigenstates need not equal coordinate `basis` kets.
 
 For selected inputs, supply `evolve(prepared; states=[(0,0), (1,0)], saveat=...)` or ordered orthonormal kets. This propagates only those columns in the full model space. `gate_matrix(result)` then projects onto recorded inputs; `output_states=[...]` chooses another output basis. `unitary(result)` is unavailable for selected-column results. For a full result `gate_matrix(result)` defaults to energy-ordered reference eigenstates, so it can differ from `unitary(result)`.
 
-For physical states use `unitary(result; step=i) * ψinitial` on full results; selected-column physical columns are in `result.propagators[i].data[:, j]`, ordered as supplied inputs, in construction coordinates. Populations in a chosen output basis are `abs2.(gate_matrix(result; ...).data[:, j])`. Projected columns retain leakage and are never renormalized. Reference `stateenergy` values and `idle_phases(result)` describe the captured idle model, not instantaneous driven energy expectation values. To request the latter, use `expect(H(nothing, t), ψt)` for a controlled QobjEvo and the evolved ket `ψt` in the same coordinates (or `expect(H, ψt)` for static H); the result retains E/h units.
+For physical states use `unitary(result; step=i) * ψinitial` on full results; selected-column physical columns are in `result.propagators[i].data[:, j]`, ordered as supplied inputs, in construction coordinates. Populations in a chosen output basis are `abs2.(gate_matrix(result; ...).data[:, j])`. Projected columns retain leakage and are never renormalized. Reference `model.energies(key)` values and `idle_phases(result)` describe the captured idle model, not instantaneous driven energy expectation values. To request the latter, use `expect(H(nothing, t), ψt)` for a controlled QobjEvo and the evolved ket `ψt` in the same coordinates (or `expect(H, ψt)` for static H); the result retains E/h units.
 
 ## Controls and reuse contracts
 

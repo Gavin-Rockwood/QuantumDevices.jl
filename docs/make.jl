@@ -11,20 +11,21 @@ const EXECUTION = get(ENV, "DOCS_EXECUTION", "changed")
 EXECUTION in ("changed", "refresh", "preview") || error("DOCS_EXECUTION must be changed, refresh, or preview")
 const PREVIEW = EXECUTION == "preview"
 const DRAFT = PREVIEW || get(ENV, "DOCS_DRAFT", "false") == "true"
-const RUN_TUTORIALS = get(ENV, "DOCS_RUN_TUTORIALS", "false") == "true"
-EXECUTION == "refresh" && !RUN_TUTORIALS && error("DOCS_EXECUTION=refresh requires DOCS_RUN_TUTORIALS=true")
-DRAFT && RUN_TUTORIALS && !PREVIEW && error("DOCS_RUN_TUTORIALS=true requires DOCS_DRAFT=false; draft builds do not execute examples")
+include("tutorial_cache.jl")
+const TUTORIAL_NAMES = ("transmon_resonator_control", "tunable_coupler_control")
+const RUN_TUTORIALS = TutorialCache.selected_tutorials(get(ENV, "DOCS_RUN_TUTORIALS", "false"), TUTORIAL_NAMES)
+EXECUTION == "refresh" && isempty(RUN_TUTORIALS) && error("DOCS_EXECUTION=refresh requires DOCS_RUN_TUTORIALS=true or a tutorial basename")
+DRAFT && !isempty(RUN_TUTORIALS) && !PREVIEW && error("Tutorial execution requires DOCS_DRAFT=false; draft builds do not execute examples")
 DRAFT && DEPLOY && error("Draft documentation cannot be deployed")
 
-include("tutorial_cache.jl")
 # Extra includes/data must be declared here, relative to the repository root.
 const TUTORIAL_INPUTS = Dict{String,Vector{String}}()
 function generate_tutorials()
     sources = joinpath(DOCS_ROOT, "examples", "tutorials")
     destination = joinpath(DOCS_ROOT, "src", "tutorials")
-    for name in ("transmon_resonator_control", "tunable_coupler_control")
+    for name in TUTORIAL_NAMES
         source = joinpath(sources, name * ".jl")
-        if RUN_TUTORIALS || PREVIEW
+        if name in RUN_TUTORIALS || PREVIEW
             TutorialCache.tutorial(source, destination; name,
                 repository=dirname(DOCS_ROOT), mode=EXECUTION,
                 inputs=get(TUTORIAL_INPUTS, name, String[]))

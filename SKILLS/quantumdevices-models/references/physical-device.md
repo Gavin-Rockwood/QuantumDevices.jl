@@ -20,7 +20,7 @@ flux = c.variables["flux"]
 model = build(device, recipe; parameters=Dict(flux => 0.23))
 H = make_hamiltonian(model)
 ψ100 = state(model, (1, 0, 0))
-E100 = stateenergy(model, (1, 0, 0))
+E100 = model.energies((1, 0, 0))
 @assert size(H) == (27, 27)
 @assert model.eigensystem.components == (:q1, :c, :q2)
 ```

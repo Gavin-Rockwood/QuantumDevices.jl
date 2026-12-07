@@ -23,7 +23,7 @@ recipe = Recipe(device, [q1, q2];
 model = build(device, recipe; parameters=Dict(ν1 => 5.1))
 H = make_hamiltonian(model)
 ψ = state(model, (1, 0))
-E = stateenergy(model, (1, 0))
+E = model.energies((1, 0))
 @assert size(H) == (4, 4)
 @assert model.parameters[ν1] == 5.1
 @assert model.eigensystem.components == (:q1, :q2)

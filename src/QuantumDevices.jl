@@ -55,7 +55,7 @@ module QuantumDevices
 
     include("model/model.jl")
     export NumericalModel, build, make_hamiltonian, get_hamiltonian, states
-    export stateindex, state, stateenergy
+    export stateindex, state
 
     include("control_maps/frequency_conversion.jl")
 

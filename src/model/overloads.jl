@@ -43,9 +43,6 @@ stateindex(model::NumericalModel, first::Int, rest::Int...) = stateindex(model, 
 """Return the labeled eigenstate in model construction coordinates, as `model.states(key)`."""
 state(model::NumericalModel, key::Tuple) = model.states(key)
 state(model::NumericalModel, first::Int, rest::Int...) = state(model, (first, rest...))
-"""Return the energy (E/h) associated with a complete occupation tuple."""
-stateenergy(model::NumericalModel, key::Tuple) = model.energies(key)
-stateenergy(model::NumericalModel, first::Int, rest::Int...) = stateenergy(model, (first, rest...))
 
 function Base.show(io::IO, ::MIME"text/plain", model::NumericalModel)
     previewcount = min(length(model.spectrum), 6)

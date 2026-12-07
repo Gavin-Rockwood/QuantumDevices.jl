@@ -15,7 +15,7 @@
     shifted = evolve(prepared;remove_vacuum=true,settings...)
     centered = evolve(prepared;remove_vacuum=true,energy_shift=:auto,settings...)
     explicit_centered = evolve(prepared;remove_vacuum=true,energy_shift=0.21,settings...)
-    vacuum = stateenergy(prepared.model,(0,))
+    vacuum = prepared.model.energies((0,))
     @test !physical.solver.remove_vacuum
     @test physical.solver.vacuum_energy == 0
     @test shifted.solver.remove_vacuum

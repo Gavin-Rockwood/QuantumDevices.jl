@@ -51,8 +51,11 @@ operator can give a different answer. See [projection](../explanations/projectio
 - `parameters`: flat read snapshot of resolved input values.
 - `H`, `hamiltonian`: numerical reference and symbolic Hamiltonian.
 - `operators`: projected operators in the model's coordinates.
-- `states`, `spectrum`: labeled eigenvectors and frequency-unit energies.
-- `state`, `stateenergy`, `stateindex`: physical-label accessors.
+- `states`, `energies`: labeled eigenvectors and frequency-unit energies; call
+  `model.states(key)` or `model.energies(key)` with a complete zero-based
+  occupation tuple in `model.eigensystem.components` order.
+- `state`, `stateindex`: physical-label state and zero-based energy-rank accessors.
+- `spectrum`: energy-array compatibility alias for `energies`.
 
 Continue the example to inspect numerical energies:
 

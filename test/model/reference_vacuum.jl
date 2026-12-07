@@ -9,7 +9,7 @@
     @test_throws MethodError make_hamiltonian(device,recipe)
     reference = copy(model.H)
     products = Dict(word=>copy(operator) for (word,operator) in model.operator_products)
-    energy = stateenergy(model,(0,))
+    energy = model.energies((0,))
     identity = QT.qeye(2)
     @test get_hamiltonian(device,recipe) isa Sym
     @test make_hamiltonian(model) isa QT.QuantumObject

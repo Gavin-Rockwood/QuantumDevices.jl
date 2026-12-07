@@ -63,6 +63,16 @@ DOCS_RUN_TUTORIALS=true julia --startup-file=no --project=docs docs/make.jl
 npm --prefix docs run docs:preview
 ```
 
+To execute only the transmon–resonator tutorial, use its exact basename:
+
+```sh
+DOCS_RUN_TUTORIALS=transmon_resonator_control DOCS_MARKDOWN_ONLY=true julia --startup-file=no --threads=4 --project=docs docs/make.jl
+npm --prefix docs run docs:build
+```
+
+The other accepted basename is `tunable_coupler_control`. `true` (or `all`)
+selects both tutorials; `false` (or `none`, the default) selects neither.
+
 This runs the original-size models, long trajectories, scans and calibrations.
 Each entire tutorial executes in its own Literate context. Its rendered code,
 outputs and figures are cached independently under `docs/.execution-cache`, outside
@@ -82,8 +92,8 @@ DOCS_RUN_TUTORIALS=true DOCS_EXECUTION=refresh julia --startup-file=no --project
 DOCS_EXECUTION=preview julia --startup-file=no --project=docs docs/make.jl
 ```
 
-`changed` is the default mode. `refresh` requires `DOCS_RUN_TUTORIALS=true` to
-request full execution. Preview selects full cached results even without that
+`changed` is the default mode. `refresh` requires `DOCS_RUN_TUTORIALS=true` or
+a tutorial basename and refreshes the selected tutorials. Preview selects full cached results even without that
 flag, labels every tutorial **current**, **stale**, or **missing**, and shows source
 without outputs when no complete result exists. Preview uses Documenter's draft
 mode, skips all examples and doctests, and cannot deploy. A preview is an editing
@@ -105,7 +115,7 @@ Cache inputs and guarantees:
 - Successful generations commit atomically with Markdown/asset checksums.
   Old generations remain local; removing `docs/.execution-cache` clears them all.
 
-`DOCS_RUN_TUTORIALS=true` cannot be combined with `DOCS_DRAFT=true` except in
+Selecting full tutorial execution cannot be combined with `DOCS_DRAFT=true` except in
 preview mode. The default build remains inexpensive and includes only the small
 waveform tutorial plots; cheap outputs never count as completed full executions.
 

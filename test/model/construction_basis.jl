@@ -45,7 +45,7 @@
     for key in model.eigensystem.keys
         ket = state(model,key)
         @test ket === model.states(key)
-        @test model.H*ket ≈ stateenergy(model,key)*ket
+        @test model.H*ket ≈ model.energies(key)*ket
         @test model.states[stateindex(model,key)+1] === ket
     end
     labels = [(1,0),(0,0),(0,1)]
@@ -89,7 +89,7 @@ end
     kets = [state(model,key) for key in labels]
     columns = hcat((ket.data for ket in kets)...)
     @test selected.propagators[end].data ≈ exact*columns atol=1e-8
-    @test selected.solver.energy_shift ≈ sum(stateenergy(model,key) for key in labels)/2
+    @test selected.solver.energy_shift ≈ sum(model.energies(key) for key in labels)/2
     @test gate_matrix(selected).data ≈ columns'*exact*columns atol=1e-8
     superposition = [(kets[1]+im*kets[2])/sqrt(2)]
     super = evolve(prepared;states=superposition,energy_shift=:auto,abstol=1e-11,reltol=1e-11)

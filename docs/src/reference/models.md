@@ -47,7 +47,6 @@ build
 states
 stateindex
 state
-stateenergy
 ```
 
 ## Hamiltonians and runtime inputs

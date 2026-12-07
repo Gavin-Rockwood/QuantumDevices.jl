@@ -18,6 +18,7 @@
     @test !hasproperty(model, :rotation)
     @test :rotation ∉ fieldnames(typeof(model))
     @test !isdefined(QuantumDevices, :RotationStates)
+    @test !isdefined(QuantumDevices, :stateenergy)
     @test model.eigensystem.tracking.saved_steps==(2,)
     @test model.eigensystem.tracking.total_steps==2 # Exactly zero V skips repeated ramp work.
     @test model.eigensystem.tracking.indices==collect(0:7)
@@ -29,7 +30,7 @@
         expected=QT.tensor(QT.basis(2,i),QT.basis(2,j),QT.basis(2,k))
         @test abs2(dot(expected,model.states(key)))≈1
         @test model.states(key) === state(model,key)
-        @test stateenergy(model,key)≈2.1*key[1]+3.7*key[2]+5.3*k
+        @test model.energies(key)≈2.1*key[1]+3.7*key[2]+5.3*k
         @test stateindex(model,key)==findfirst(==(key),model.eigensystem.keys)-1
         @test model.energies(key)==model.energies(key...)
     end
