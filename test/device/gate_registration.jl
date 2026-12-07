@@ -53,8 +53,8 @@ end
         foreign.interactions,foreign.max_dimension,foreign.scope,foreign.dressing,
         foreign.dressing_options,foreign.control_maps)
     @test !QD.recipe_equivalent(r,invalid)
-    map1 = AffineControlMap(:bias;input=:v,output=q.variables["ν"],gain=1.)
-    map2 = AffineControlMap(:bias;input=:v,output=q.variables["ν"],gain=2.)
+    map1 = test_linear_map(:bias;input=:v,output=q.variables["ν"],gain=1.)
+    map2 = test_linear_map(:bias;input=:v,output=q.variables["ν"],gain=2.)
     @test !QD.recipe_equivalent(Leaf(component=:q,control_maps=Dict(:bias=>map1)),
         Leaf(component=:q,control_maps=Dict(:bias=>map2)))
 end

@@ -77,7 +77,7 @@ const PAGES = [
             "Overview and evolution" => "user_guide/gates.md",
             "Gate recipes" => "user_guide/gate_recipes.md",
             "Pulses and flattops" => "user_guide/pulses.md",
-            "Voltage control maps" => "user_guide/control_maps.md",
+            "Control maps" => "user_guide/control_maps.md",
             "Calibration" => "user_guide/calibration.md",
         ],
         "Devices" => [

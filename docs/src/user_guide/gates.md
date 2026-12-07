@@ -6,7 +6,7 @@ leakage. This task assumes [model construction](models.md) and
 [quickstart](../getting_started/quickstart.md).
 
 Use [gate recipes](gate_recipes.md) to prepare the physical definition,
-[pulses](pulses.md) to shape controls, [voltage control maps](control_maps.md)
+[pulses](pulses.md) to shape controls, [control maps](control_maps.md)
 to convert applied signals, and [calibration](calibration.md) to fit controls.
 The example below focuses on evolution and interpretation.
 

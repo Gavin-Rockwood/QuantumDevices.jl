@@ -1,49 +1,204 @@
-# Voltage controls and static maps
+# Control maps
 
 After [preparing a gate](gate_recipes.md), drive a flux-tunable component with a
 waveform specified in volts. A static map converts volts to absolute normalized
-flux `Phi/Phi0`; the Hamiltonian then evaluates its nonlinear flux dependence.
-
-```mermaid
-flowchart TD
-    accTitle: Convert voltage controls to a physical Hamiltonian
-    accDescr: Put a voltage pulse and ControlInput in a Control, build its GateRecipe with a captured static map, and compile the PreparedGate to a Hamiltonian whose runtime evaluation converts voltage to flux.
-    pulse["Pulse + ControlInput"] --> control["Control(name, input, pulse)"]
-    control --> gate["GateRecipe<br/>Recipe captures registered map"]
-    gate --> prepared["build(device, gate)<br/>PreparedGate"]
-    prepared --> H["make_hamiltonian(prepared)<br/>QobjEvo"]
-    H --> value["H(params, t)<br/>voltage → absolute flux → matrix"]
-```
+flux `Phi/Phi0`; the Hamiltonian evaluates its nonlinear flux dependence.
 
 ## Prepare a voltage-defined gate
 
-This complete example inspects `H(t)` at 0.5 ns with a runtime pulse amplitude of
-0.15 V. It builds a model but does not evolve it.
+Run these cells in order in one Julia session. They construct a voltage-defined
+gate and evaluate its Hamiltonian at 0.5 ns with a runtime amplitude of 0.15 V.
+Frequencies are GHz and times are ns.
 
-```@example control_maps
-using QuantumDevices
+- Map `points` are voltages and `values` are absolute normalized flux samples.
+  Linear interpolation converts each pulse voltage to flux.
+- Pulse `amplitude=0.1` and `offset=0.2` are volts. The pulse offset supplies its
+  baseline independently of the model's reference flux.
+- `Recipe` captures eligible registered maps by default. `states=Dict(:q => 0:2)`
+  retains three transmon states.
+- `free_parameters=["bias/amplitude"]` exposes the voltage amplitude for runtime
+  evaluation; `params` supplies 0.15 V below.
 
-q = make_flux_tunable_transmon(:q, 0.25, 12.0; dimension=15, flux=0.1)
-device = QuantumDevice(:experiment)
-add_component!(device, q)
-map = AffineControlMap(:q_line; input=:voltage, output=q.variables["flux"],
-    gain=0.4, offset=0.02)
-add_control_map!(device, map)
-recipe = Recipe(device, [q]; states=Dict(:q=>0:2))
-voltage = Pulse(Gaussian(0.2; duration=1.0); amplitude=0.1, offset=0.2)
-gate = GateRecipe(recipe; controls=[Control(:bias, ControlInput(:q_line, :voltage), voltage)])
-prepared = build(device, gate)
-H = make_hamiltonian(prepared; free_parameters=["bias/amplitude"])
-H(Dict("bias/amplitude"=>0.15), 0.5)
+```@raw html
+<div class="qd-control-flow">
 ```
 
-- `gain=0.4`: normalized flux per volt; `offset=0.02`: absolute flux offset.
-- Pulse `amplitude` and `offset` are volts. Their baseline is independent of the
-  model's reference flux.
-- `free_parameters=["bias/amplitude"]`: expose the pulse amplitude at runtime.
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>1. Device and map — convert volts to flux</h3>
+```
 
-The displayed matrix is a frequency-unit Hamiltonian, not a measured transition
-or a propagated gate. See [units](../explanations/conventions.md#Hamiltonian-units).
+```julia
+using QuantumDevices
+
+q = make_flux_tunable_transmon(
+    :q, 0.25, 12.0;
+    dimension=15,
+    flux=0.1,
+)
+device = QuantumDevice(:experiment)
+add_component!(device, q)
+map = ControlMap(:q_line;
+    input=:voltage,
+    output=q.variables["flux"],
+    points=[0.0, 0.2, 0.4],
+    values=[0.02, 0.10, 0.18],
+)
+add_control_map!(device, map)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-control-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>2. Recipe — capture the map and retained states</h3>
+```
+
+```julia
+recipe = Recipe(device, [q];
+    states=Dict(:q => 0:2),
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-control-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>3. Control — route a voltage pulse through the map</h3>
+```
+
+```julia
+voltage = Pulse(
+    Gaussian(0.2; duration=1.0);
+    amplitude=0.1,
+    offset=0.2,
+)
+control = Control(
+    :bias,
+    ControlInput(:q_line, :voltage),
+    voltage,
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-control-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>4. GateRecipe — combine model and control</h3>
+```
+
+```julia
+gate = GateRecipe(recipe;
+    controls=[control],
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-control-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>5. Prepare and compile — expose the runtime amplitude</h3>
+```
+
+```julia
+prepared = build(device, gate)
+H = make_hamiltonian(prepared;
+    free_parameters=[
+        "bias/amplitude",
+    ],
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-control-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>6. Evaluate — apply the map inside the Hamiltonian</h3>
+```
+
+```julia
+params = Dict(
+    "bias/amplitude" => 0.15,
+)
+H_at_midpoint = H(params, 0.5)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+</div>
+```
+
+`H_at_midpoint` is the Hamiltonian in `E/h` frequency units. See
+[units](../explanations/conventions.md#Hamiltonian-units).
+
+### Choose a response
+
+Use measured voltage/flux samples as in the first cell, or supply an existing fit.
+The following alternatives continue that setup, where `q` is defined; register
+one chosen map before capturing the recipe.
+
+- `points`, `values`: matching finite real vectors with at least two samples and
+  strictly increasing voltages. `interpolation=:linear` and
+  `extrapolation=:error` are the supported strategies.
+- `PolynomialResponse`: coefficients in ascending order, from the constant term
+  upward. It owns the coefficients; leave `parameters=nothing`.
+- A scalar callable implements `f(voltage, parameters)` and returns one real flux.
+  `parameters` is always passed, even when it is `nothing`.
+
+```julia
+polynomial_map = ControlMap(:q_line, PolynomialResponse([0.02, 0.4, 0.01]);
+    input=:voltage, output=q.variables["flux"],
+    input_bounds=(0.0, 0.4))
+
+fitted_response(voltage, parameters) = parameters[1] + parameters[2] * voltage
+fitted_map = ControlMap(:q_line, fitted_response;
+    input=:voltage, output=q.variables["flux"], parameters=[0.02, 0.4],
+    input_bounds=(0.0, 0.4))
+map_values(fitted_map, (0.2,)) # (0.1,), an ordered absolute-flux tuple
+```
+
+These constructors consume a fit; they do not fit data or choose a polynomial
+order. Numeric samples, coefficients and parameters are copied into read-only
+owned storage. Functions must be pure and deterministic. Prefer named functions
+or immutable callable structs; mutable captured state is rejected when detectable.
+Keeping mutable globals out of a response remains the caller's responsibility.
+
+`derivation=nothing` optionally records preparation provenance separately from
+`metadata`. See the [API reference](../reference/gates.md#Static-voltage-control-maps)
+for the full constructor contract.
 
 ### Capture and select maps
 
@@ -72,8 +227,8 @@ passes through the map. It need not reproduce the reference model flux.
 
 ### Include crosstalk
 
-- `inputs` and `outputs` set the axis order; `response` is the voltage-to-flux
-  matrix and `offset` is the output flux vector.
+- `inputs` and `outputs` set the axis order. A plural callable receives a
+  read-only input vector and `parameters`, and returns an `AbstractVector` of fluxes.
 - Rectangular/singular maps support forward evaluation. Supply one control per
   input, using a constant pulse to hold an input fixed.
 - Selected maps cannot overlap physical outputs with each other or direct
@@ -81,13 +236,17 @@ passes through the map. It need not reproduce the reference model flux.
 
 This standalone example evaluates two voltage inputs without building a model:
 
-```@example control_map_crosstalk
+```julia
 using QuantumDevices
 q1 = make_flux_tunable_transmon(:q1, 0.25, 12.0; dimension=15)
 q2 = make_flux_tunable_transmon(:q2, 0.25, 12.0; dimension=15)
-map = AffineControlMap(:cross; inputs=(:left, :right),
-    outputs=(q1.variables["flux"], q2.variables["flux"]),
-    response=[0.4 0.03; -0.02 0.5], offset=[0.02, 0.01])
+crosstalk(voltages, parameters) = [
+    0.02 + 0.4 * voltages[1] + 0.03 * voltages[2],
+    0.01 - 0.02 * voltages[1] + 0.5 * voltages[2],
+]
+map = ControlMap(:cross, crosstalk; inputs=[:left, :right],
+    outputs=[q1.variables["flux"], q2.variables["flux"]],
+    input_bounds=[(-0.2, 0.4), (-0.2, 0.4)])
 map_values(map, (0.1, 0.2)) # Ordered absolute flux tuple
 ```
 
@@ -98,7 +257,8 @@ output order. These are absolute physical setpoints, not voltage corrections.
 
 - `input_bounds` and `output_bounds`: ordered `(lower, upper)` pairs; the scalar
   constructor accepts one pair. They declare domains without clipping values.
-- `map_values` evaluates without enforcing affine bounds.
+- `ControlMap` enforces declared bounds on every `map_values` call and during
+  compiled gate evaluation. Sampled maps also enforce their voltage support.
 - `check_control_map(map, voltages)` checks one point and errors on failure.
 - `control_map_diagnostics(gate, model; times, params=nothing)` reports sampled
   values and domain failures; finite samples do not guarantee continuous bounds.
@@ -145,25 +305,17 @@ Held-out voltage midpoints use actual model measurements. Diagnostics bound neit
 continuous frequency error nor inferred flux error. The internal explicit-response
 table helper checks interpolation consistency alone without a numerical callback.
 
-The returned scalar `TabulatedControlMap` uses piecewise-linear interpolation.
+The returned sampled `ControlMap` uses piecewise-linear interpolation.
 It stores pure knots and captured map-free physical preparation provenance in
 `.derivation`; arbitrary experimental and measurement callables are not needed on
 reload. A descriptive label does not recreate an arbitrary callback or promise
 regeneration. No model build, inversion, or root finding occurs during evolution.
 
-A manually prepared table uses the same forward path. This continues the first
-voltage-gate example, where `q` is defined:
-
-```julia
-map = TabulatedControlMap(:q_line; input=:voltage, output=q.variables["flux"],
-    voltage_knots=[-0.2, 0.0, 0.4], flux_knots=[0.02, 0.1, 0.3])
-```
-
-A table errors outside its voltage support (`extrapolation=:error`); choose support
-covering waveform baselines and intended candidate ranges. No extrapolation or
-clipping is available. Table knot crossings introduce slope changes. The solver
-retains pulse timing stops; it does not root-find voltage-knot crossing times.
-Check evolution tolerance convergence when these changes affect accuracy.
+For manually prepared samples, use `ControlMap(...; points, values)` as in the
+first cell. Sampled maps error outside voltage support; include pulse
+baselines and candidate ranges. Knot crossings introduce slope changes. The
+solver retains pulse timing stops but does not root-find voltage-knot crossing
+times; check evolution tolerance convergence when these changes affect accuracy.
 
 ## Calibration and saving
 
@@ -174,13 +326,26 @@ normal objective reuses the compiled Hamiltonian and pulse functions. Rebuild-on
 envelope candidates also convert voltages before evaluating physical coefficients.
 Accepted `result.recipe` retains its endpoint map snapshots.
 
-`save_device` and `load_device` roundtrip affine/tabulated maps, measured derivation
-data, mapped gates, and distinct registry/model/gate calibration snapshots. Folder
-schema 2 reads schema 1 direct-only folders with empty map registries and empty
-recipe maps. Native Julia struct checkpoints remain version-sensitive. Completed
-builtin tables need no bundled executable calibration source. Custom static map
-extensions need explicit compiler and IO support; a forward map does not imply an
-inverse. Exact affine inverse waveform export is deferred.
+Save a map on its own or within a device/gate bundle. This continues the first
+example and writes a folder named `q_line` under `control_maps`:
+
+```julia
+folder = save(map; path="control_maps")
+restored_map = load(folder)
+```
+
+`name=map.name` selects the folder name; `overwrite=false` protects an existing
+folder. Sampled and polynomial responses load without user code. Older affine
+and tabulated saved records load as `ControlMap`, including measured derivation
+data and captured snapshots. Declared bounds are enforced on these migrated maps
+too. Native Julia checkpoints remain version-sensitive.
+
+A custom callable needs a registered `register_io_codec!` implementation to save
+and restore its definition. `code_sources` alone does not serialize a closure.
+If its codec depends on bundled source, loading requires explicit `allow_code=true`
+for trusted code. See [persistence](persistence.md) for codecs and source handling.
+A forward map does not imply an inverse; exact affine inverse waveform export is
+deferred.
 
 Continue with [calibration](calibration.md) to fit pulse parameters, or
 [persistence](persistence.md) to save the captured map and gate.

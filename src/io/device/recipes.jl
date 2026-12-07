@@ -10,14 +10,20 @@ function _canonical_recipe_containers(value)
 end
 function canonical_recipe_record(recipe, w, path)
     fields = Dict{String, Any}()
-    for field in fieldnames(typeof(recipe))
-        value = getfield(recipe, field)
-        fields[String(field)] = field === :scope ? Dict(
-            "tag" => "scope",
-            "id" => _scope!(w, value),
-        ) : _encode_record(value, w, "$path/$field")
+    inline_maps = w.inline_control_maps
+    w.inline_control_maps = true
+    try
+        for field in fieldnames(typeof(recipe))
+            value = getfield(recipe, field)
+            fields[String(field)] = field === :scope ? Dict(
+                "tag" => "scope",
+                "id" => _scope!(w, value),
+            ) : _encode_record(value, w, "$path/$field")
+        end
+        return _canonical_recipe_containers(Dict("kind" => string(nameof(typeof(recipe))), "fields" => fields))
+    finally
+        w.inline_control_maps = inline_maps
     end
-    return _canonical_recipe_containers(Dict("kind" => string(nameof(typeof(recipe))), "fields" => fields))
 end
 function intern_recipe!(w, recipe, path)
     recipe in w.active && _ioerror(path, "cyclic recipe references")

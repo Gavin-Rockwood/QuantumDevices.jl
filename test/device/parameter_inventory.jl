@@ -123,7 +123,7 @@ end
     context=QD.capture_gate_context(d;include_recipes=false,include_maps=false)
     derivation=(;recipe=QD.snapshot_recipe(d,recipe),context,parameters=QD.RecipeMap(Dict(ν=>5.7)),parameter=ν,
         measurement=()->error("inventory must not measure or invert"))
-    map=TabulatedControlMap(:derived;input=:v,output=ν,voltage_knots=(0.,1.),flux_knots=(0.,1.),derivation)
+    map=ControlMap(:derived;input=:v,output=ν,points=[0.,1.],values=[0.,1.],derivation)
     add_control_map!(d,map)
     usage=d.parameters[string(ν)]
     @test Set(keys(usage))==Set([5.7])

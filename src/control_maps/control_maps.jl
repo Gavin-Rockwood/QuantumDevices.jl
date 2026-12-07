@@ -23,17 +23,16 @@ function _map_bounds(bounds, count, label)
         (lo, hi)
     end)
 end
-include("AffineControlMap.jl")
-include("TabulatedControlMap.jl")
+include("storage.jl")
+include("responses.jl")
+include("ControlMap.jl")
 include("evaluation.jl")
 
 _control_map_content(map::AbstractControlMap) = Tuple(getfield(map, k) for k in fieldnames(typeof(map)))
 _control_map_derivation_content(value) = value
-_control_map_content(map::TabulatedControlMap) = Tuple(k===:derivation ? _control_map_derivation_content(map.derivation) : getfield(map,k) for k in fieldnames(typeof(map)))
 Base.isequal(a::AbstractControlMap, b::AbstractControlMap) = typeof(a).name === typeof(b).name && isequal(_control_map_content(a), _control_map_content(b))
 Base.:(==)(a::AbstractControlMap, b::AbstractControlMap) = isequal(a,b)
 Base.hash(map::AbstractControlMap,h::UInt) = hash(_control_map_content(map),hash(nameof(typeof(map)),h))
-_copy_control_map(map::Union{AffineControlMap,TabulatedControlMap}) = map
 _copy_control_map(map::AbstractControlMap) = throw(ArgumentError("$(typeof(map)) requires an explicit owned-copy implementation"))
 
 # Membership is symbolic equality, independent of component naming conventions.

@@ -84,3 +84,51 @@ println("fresh replay and continuation passed")
 """)
     @test success(pipeline(`$(Base.julia_cmd()) --threads=2 --compiled-modules=existing --project=$(dirname(Base.active_project())) $check $builtin`;stdout=devnull))
 end
+
+@testset "Portable control map response source" begin
+    QD = QuantumDevices
+    root = mktempdir()
+    source = joinpath(root, "PortableMapFixture.jl")
+    write(source, """
+module PortableMapFixture
+using QuantumDevices
+struct Response
+    gain::Float64
+end
+(r::Response)(x, p) = r.gain*x + p[1]
+register_io_codec!("test.portable.control_response", Response; version=1,
+    encode=r->(;gain=r.gain), decode=c->Response(c.gain), source_id="portable_map")
+end
+""")
+    Base.include(Main, source)
+    output = Symbolics.variable(:portable_map_output)
+    map = ControlMap(:portable, Main.PortableMapFixture.Response(.5);
+        input=:voltage, output, parameters=[.1], input_bounds=(-1.,1.))
+    descriptor = (;root, entrypoint=basename(source), module_name="PortableMapFixture",
+        files=[basename(source)], dependencies=["QuantumDevices"])
+    @test_throws ArgumentError save(map; path=root)
+    @test !ispath(joinpath(root,"portable"))
+    folder = save(map; path=root, code_sources=Dict("portable_map"=>descriptor))
+    @test map_values(load(folder),(.2,)) == (.2,)
+    original = read(joinpath(folder,"device.yaml"))
+    unsupported = ControlMap(:portable, (x,p)->x; input=:voltage, output)
+    @test_throws ArgumentError save(unsupported; path=root, overwrite=true)
+    @test read(joinpath(folder,"device.yaml")) == original
+    @test map_values(load(folder),(.2,)) == (.2,)
+    check = joinpath(root,"fresh_map.jl")
+    write(check,"""
+using QuantumDevices, Test
+@test_throws ArgumentError load(ARGS[1])
+map = load(ARGS[1]; allow_code=true)
+@test map_values(map,(.2,)) == (.2,)
+@test map.response.parameters[1] == .1
+save(map; name=:copy, path=ARGS[2])
+println("fresh control response passed")
+""")
+    command = `$(Base.julia_cmd()) --threads=2 --compiled-modules=existing --project=$(dirname(Base.active_project())) $check $folder $root`
+    logfile = joinpath(root,"map-source-process.log")
+    passed = success(pipeline(command; stdout=logfile, stderr=logfile))
+    passed || println(read(logfile,String))
+    @test passed
+    @test map_values(load(joinpath(root,"copy")),(.2,)) == (.2,)
+end

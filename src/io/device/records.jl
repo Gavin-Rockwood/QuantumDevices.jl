@@ -24,9 +24,10 @@ mutable struct RecordWriter
     source_inputs::Dict{String, Any}
     source_data::Dict{String, Any}
     context::Any
+    inline_control_maps::Bool
 end
 RecordWriter(; code_sources = Dict()) = RecordWriter(
-    Dict(), Dict(), Dict(), Base.IdSet(), Set(), Dict(), Dict(), Dict{String, Any}(code_sources), Dict(), nothing,
+    Dict(), Dict(), Dict(), Base.IdSet(), Set(), Dict(), Dict(), Dict{String, Any}(code_sources), Dict(), nothing, false,
 )
 mutable struct RecordReader
     recipes::Dict{String, Any}

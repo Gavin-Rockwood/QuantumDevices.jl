@@ -37,3 +37,76 @@ mjx-container[jax='SVG'] { max-width: 100%; overflow-x: auto; overflow-y: hidden
   .vp-doc table { font-size: 0.875rem; }
   .VPHero .text { font-size: 32px; line-height: 1.2; }
 }
+
+/* Copyable code cards with separately scoped workflow layouts. */
+.vp-doc .qd-pulse-flow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas: "shape shape" "arrow arrow" "pulse pulse"
+    "fork fork" "inspect drive" ". drive-arrow" ". gate";
+  gap: 1rem;
+  margin: 1.5rem 0;
+}
+.vp-doc .qd-pulse-flow__cell,
+.vp-doc .qd-code-flow__cell {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+  background: var(--vp-c-bg-soft);
+}
+.vp-doc .qd-pulse-flow__cell h3,
+.vp-doc .qd-code-flow__cell h3 { margin: 0 0 0.75rem; font-size: 1rem; }
+.vp-doc .qd-pulse-flow__cell p,
+.vp-doc .qd-code-flow__cell p { margin: 0.5rem 0; }
+.vp-doc .qd-pulse-flow__cell div[class*="language-"],
+.vp-doc .qd-code-flow__cell div[class*="language-"] { margin: 0.75rem 0 0; }
+.vp-doc .qd-pulse-flow__cell pre code,
+.vp-doc .qd-code-flow__cell pre code { font-size: 14px; }
+.vp-doc .qd-pulse-flow__shape { grid-area: shape; }
+.vp-doc .qd-pulse-flow__arrow { grid-area: arrow; text-align: center; }
+.vp-doc .qd-pulse-flow__pulse { grid-area: pulse; }
+.vp-doc .qd-pulse-flow__inspect { grid-area: inspect; align-self: start; }
+.vp-doc .qd-pulse-flow__drive { grid-area: drive; }
+.vp-doc .qd-pulse-flow__gate { grid-area: gate; }
+.vp-doc .qd-pulse-flow__drive-arrow { grid-area: drive-arrow; text-align: center; }
+.vp-doc .qd-pulse-flow__fork {
+  grid-area: fork;
+  position: relative;
+  display: flex;
+  justify-content: space-around;
+  padding-top: 0.75rem;
+}
+.vp-doc .qd-pulse-flow__fork::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 25%;
+  right: 25%;
+  height: 0.75rem;
+  border: 1px solid var(--vp-c-text-2);
+  border-bottom: 0;
+}
+.vp-doc .qd-pulse-flow__fork::after {
+  content: "";
+  position: absolute;
+  top: -0.75rem;
+  left: 50%;
+  height: 0.75rem;
+  border-left: 1px solid var(--vp-c-text-2);
+}
+@media (max-width: 767px) {
+  .vp-doc .qd-pulse-flow {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "shape" "arrow" "pulse" "inspect" "drive" "drive-arrow" "gate";
+  }
+  .vp-doc .qd-pulse-flow__fork { display: none; }
+}
+
+.vp-doc .qd-control-flow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  margin: 1.5rem 0;
+}
+.vp-doc .qd-control-flow__arrow { text-align: center; }

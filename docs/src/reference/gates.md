@@ -78,8 +78,8 @@ returns CalibrationResult; solving `problem.problem` returns the native solution
 
 ```@docs
 AbstractControlMap
-AffineControlMap
-TabulatedControlMap
+ControlMap
+PolynomialResponse
 map_values
 check_control_map
 add_control_map!

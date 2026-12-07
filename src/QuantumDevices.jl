@@ -31,7 +31,7 @@ module QuantumDevices
     export Interaction
 
     include("control_maps/control_maps.jl")
-    export AbstractControlMap, AffineControlMap, TabulatedControlMap, map_values, check_control_map
+    export ControlMap, PolynomialResponse, AbstractControlMap, map_values, check_control_map
     export add_control_map!, replace_control_map!, flux_map_from_frequency, control_map_diagnostics
 
     include("recipes/recipes.jl")

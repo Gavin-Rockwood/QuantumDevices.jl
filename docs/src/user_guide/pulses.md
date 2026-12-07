@@ -23,13 +23,96 @@ fig
 The second pulse starts later and has twice the width (`σ=8` ns). Both share a
 normalized shape; neither changes the original envelope.
 
-```mermaid
-flowchart TD
-    accTitle: Sample a pulse or attach it to a control
-    accDescr: An envelope enters Pulse with amplitude, offset and delay. Evaluate the pulse at a time or pair it with a target in a Control for a GateRecipe.
-    shape["GaussianZero(width; duration)<br/>Envelope"] --> pulse["Pulse(envelope;<br/>amplitude, offset, delay)"]
-    pulse --> uses["Sample: pulse(t)<br/>Drive: Control<br/>(name, target, pulse)"]
-    uses --> gate["Control enters<br/>GateRecipe(model_recipe;<br/>controls)"]
+## From a shape to inspection or a driven gate
+
+Run the envelope and pulse cells first; the drive branch continues through
+Control to GateRecipe. Times are ns and the driven qubit frequency is GHz;
+the pulse's `offset=1.0` supplies the full 1 GHz baseline.
+
+```@raw html
+<div class="qd-pulse-flow">
+<section class="qd-pulse-flow__cell qd-pulse-flow__shape">
+<h3>1. Envelope — choose the shape</h3>
+```
+
+```julia
+using QuantumDevices
+envelope = GaussianZero(;
+    duration=20.0,
+    sigma=4.0,
+)
+```
+
+```@raw html
+</section>
+<div class="qd-pulse-flow__arrow" aria-hidden="true">↓</div>
+<section class="qd-pulse-flow__cell qd-pulse-flow__pulse">
+<h3>2. Pulse — set amplitude and timing</h3>
+```
+
+```julia
+pulse = Pulse(envelope;
+    amplitude=0.1,
+    offset=1.0,
+    delay=5.0,
+)
+```
+
+```@raw html
+</section>
+<div class="qd-pulse-flow__fork" aria-hidden="true"><span>↓</span><span>↓</span></div>
+<section class="qd-pulse-flow__cell qd-pulse-flow__inspect">
+<h3>A. Inspect the waveform</h3>
+<p>Evaluate at the pulse center, 15 ns.</p>
+```
+
+```julia
+value = pulse(15.0)
+```
+
+```@raw html
+</section>
+<section class="qd-pulse-flow__cell qd-pulse-flow__drive">
+<h3>B1. Control — drive a physical parameter</h3>
+<p>Bind this pulse to the qubit's frequency.</p>
+```
+
+```julia
+device = QuantumDevice(
+    :pulse_demo)
+q = make_qubit(:q;
+    frequency=1.0,
+)
+add_component!(device, q)
+control = Control(
+    :frequency,
+    q.variables["ν"],
+    pulse,
+)
+```
+
+```@raw html
+</section>
+<div class="qd-pulse-flow__drive-arrow" aria-hidden="true">↓</div>
+<section class="qd-pulse-flow__cell qd-pulse-flow__gate">
+<h3>B2. GateRecipe — combine model and control</h3>
+<p>Continue B1. This declares a gate; it does not build or evolve it.</p>
+```
+
+```julia
+model_recipe = Recipe(
+    device,
+    [q],
+)
+gate_recipe = GateRecipe(
+    model_recipe;
+    controls=[control],
+)
+```
+
+```@raw html
+</section>
+</div>
 ```
 
 Common physical keywords:

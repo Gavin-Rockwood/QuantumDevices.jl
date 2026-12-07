@@ -6,36 +6,41 @@ struct MapGetindexOnly{D}
 end
 Base.getindex(p::MapGetindexOnly,key::String) = p.values[key]
 
+@testset "Retired map names" begin
+    @test !isdefined(QuantumDevices, Symbol("AffineControlMap"))
+    @test !isdefined(QuantumDevices, Symbol("TabulatedControlMap"))
+end
+
 @testset "Static control maps" begin
     QD = QuantumDevices
     x,y,z = Symbolics.variable.((:map_x,:map_y,:map_z))
-    scalar = AffineControlMap(:scalar;input=:voltage,output=x,gain=-2,offset=.1,
+    scalar = test_linear_map(:scalar;input=:voltage,output=x,gain=-2,offset=.1,
         input_bounds=(-1,1),output_bounds=(-2,3))
     @test map_values(scalar,(.3,)) == (-.5,)
     @test check_control_map(scalar,(1,)) == (-1.9,)
     @test_throws DomainError check_control_map(scalar,(2,))
-    @test_throws DomainError check_control_map(AffineControlMap(:overflow;input=:v,output=x,gain=1e308),(1e308,))
-    @test map_values(scalar,(2,)) == (-3.9,) # Bounds are explicitly checked, never clipped.
+    @test_throws ArgumentError check_control_map(test_linear_map(:overflow;input=:v,output=x,gain=1e308),(1e308,))
+    @test_throws DomainError map_values(scalar,(2,)) # Bounds are enforced, never clipped.
     response = [1 2;3 4;0 0]
-    coupled = AffineControlMap(:coupled;inputs=(:a,:b),outputs=(x,y,z),response,offset=[.1,.2,.3])
+    coupled = test_linear_map(:coupled;inputs=(:a,:b),outputs=(x,y,z),response,offset=[.1,.2,.3])
     response[1,1] = 100
     @test collect(map_values(coupled,(1,2))) ≈ [5.1,11.2,.3]
-    @test coupled.response[1][1] == 1
-    @test map_values(AffineControlMap(:singular;inputs=(:a,:b),outputs=(x,y),response=zeros(2,2)),(1,2)) == (0,0)
-    @test map_values(AffineControlMap(:precision;input=:v,output=x,gain=big"0.5",offset=big"0.1"),(big"0.2",)) == (big"0.2",)
-    @test_throws ArgumentError AffineControlMap(:bad;input=:v,output=x)
-    @test_throws ArgumentError AffineControlMap(:bad;inputs=(:a,:a),outputs=(x,),response=ones(1,2))
-    @test_throws ArgumentError AffineControlMap(:bad;input=:v,output=x+y,gain=1)
-    @test_throws ArgumentError AffineControlMap(:bad;input=:v,output=x,gain=Inf)
-    @test_throws ArgumentError AffineControlMap(:bad;inputs=(:v,),outputs=(x,y),response=ones(1,1))
+    @test coupled.response.callable.coefficients[1] == 1
+    @test map_values(test_linear_map(:singular;inputs=(:a,:b),outputs=(x,y),response=zeros(2,2)),(1,2)) == (0,0)
+    @test map_values(test_linear_map(:precision;input=:v,output=x,gain=big"0.5",offset=big"0.1"),(big"0.2",)) == (big"0.2",)
+    @test_throws ArgumentError test_linear_map(:bad;input=:v,output=x)
+    @test_throws ArgumentError test_linear_map(:bad;inputs=(:a,:a),outputs=(x,),response=ones(1,2))
+    @test_throws ArgumentError test_linear_map(:bad;input=:v,output=x+y,gain=1)
+    @test_throws ArgumentError test_linear_map(:bad;input=:v,output=x,gain=Inf)
+    @test_throws ArgumentError test_linear_map(:bad;inputs=(:v,),outputs=(x,y),response=ones(1,1))
     knots = [-1.,0.,1.]
-    table = TabulatedControlMap(:table;input=:v,output=x,voltage_knots=knots,flux_knots=[.4,.1,.3])
+    table = ControlMap(:table;input=:v,output=x,points=knots,values=[.4,.1,.3])
     knots[1] = -5
     @test map_values(table,(-.5,)) == (.25,)
     @test map_values(table,(1.,)) == (.3,)
     @test_throws DomainError map_values(table,(2.,))
-    @test_throws ArgumentError TabulatedControlMap(:bad;input=:v,output=x,voltage_knots=[1,0],flux_knots=[0,1])
-    @test_throws ArgumentError TabulatedControlMap(:bad;input=:v,output=x,voltage_knots=[0,1],flux_knots=[0,1],extrapolation=:linear)
+    @test_throws ArgumentError ControlMap(:bad;input=:v,output=x,points=[1,0],values=[0,1])
+    @test_throws ArgumentError ControlMap(:bad;input=:v,output=x,points=[0,1],values=[0,1],extrapolation=:linear)
 end
 
 @testset "Map capture and mapped nonlinear Hamiltonians" begin
@@ -43,11 +48,11 @@ end
     device=QuantumDevice(:mapped)
     q=add_component!(device,make_flux_tunable_transmon(:q,.25,12.;d=.15,flux=.12,dimension=7))
     flux=q.variables["flux"]
-    initial=AffineControlMap(:line;input=:voltage,output=flux,gain=.4,offset=.02)
+    initial=test_linear_map(:line;input=:voltage,output=flux,gain=.4,offset=.02)
     add_control_map!(device,initial)
     @test_throws ArgumentError add_control_map!(device,initial)
     unknown=Symbolics.variable(:unknown_map_output)
-    @test_throws ArgumentError replace_control_map!(device,AffineControlMap(:line;input=:voltage,output=unknown,gain=1))
+    @test_throws ArgumentError replace_control_map!(device,test_linear_map(:line;input=:voltage,output=unknown,gain=1))
     @test device.control_maps[:line] == initial
     recipe=Recipe(device,[q];states=Dict(:q=>0:2))
     @test recipe.control_maps[:line] == initial
@@ -71,7 +76,7 @@ end
     directprepared=build(device,direct)
     V=evolve(directprepared;states=[(0,),(1,)],abstol=1e-9,reltol=1e-9)
     @test last(U.propagators).data ≈ last(V.propagators).data atol=1e-7
-    replacement=AffineControlMap(:line;input=:voltage,output=flux,gain=.8,offset=.03)
+    replacement=test_linear_map(:line;input=:voltage,output=flux,gain=.8,offset=.03)
     replace_control_map!(device,replacement)
     @test prepared.recipe.model_recipe.control_maps[:line] == initial
     @test H(params,.1).data ≈ directH(.1).data
@@ -107,7 +112,7 @@ end
     @test diag.sampled_only
     @test [only(v) for v in diag.maps[1].inputs] ≈ [.2,.3,.2]
     @test all(isnothing,diag.maps[1].failures)
-    table=TabulatedControlMap(:table;input=:v,output=flux,voltage_knots=[0.,.1],flux_knots=[0.,.1])
+    table=ControlMap(:table;input=:v,output=flux,points=[0.,.1],values=[0.,.1])
     table_recipe=draft(recipe)
     table_recipe.control_maps[:table]=table
     tgate=GateRecipe(table_recipe;controls=[Control(:v,ControlInput(:table,:v),pulse)])
@@ -122,7 +127,7 @@ end
     b=add_component!(device,make_qubit(:b;frequency=.2))
     x,y=a.variables["ν"],b.variables["ν"]
     # Registry membership uses actual component symbols; no flux-key convention.
-    matrix=AffineControlMap(:cross;inputs=(:left,:right),outputs=(x,y),response=[1. .2;.3 1.],offset=[.01,.02])
+    matrix=test_linear_map(:cross;inputs=(:left,:right),outputs=(x,y),response=[1. .2;.3 1.],offset=[.01,.02])
     add_control_map!(device,matrix)
     left=Recipe(device,[a])
     right=Recipe(device,[b])
@@ -138,8 +143,8 @@ end
     @test_throws ArgumentError build(device,GateRecipe(combined;controls=controls[1:1]))
     @test_throws ArgumentError GateRecipe(combined;controls=[controls[1],Control(:duplicate,ControlInput(:cross,:left),pulse)])
     @test_throws ArgumentError Recipe(device,[a];control_maps=[matrix])
-    first=AffineControlMap(:shared;input=:v,output=x,gain=1)
-    second=AffineControlMap(:shared;input=:v,output=y,gain=2)
+    first=test_linear_map(:shared;input=:v,output=x,gain=1)
+    second=test_linear_map(:shared;input=:v,output=y,gain=2)
     l=Recipe(device,[a];control_maps=[first])
     r=Recipe(device,[b];control_maps=[second])
     @test_throws ArgumentError Recipe(device,(;l,r))
@@ -219,7 +224,7 @@ end
     device=QuantumDevice(:mapped_calibration)
     q=add_component!(device,make_qubit(:q;frequency=.13))
     variable=q.variables["ν"]
-    map=AffineControlMap(:line;input=:voltage,output=variable,gain=.7,offset=.02)
+    map=test_linear_map(:line;input=:voltage,output=variable,gain=.7,offset=.02)
     add_control_map!(device,map)
     recipe=Recipe(device,[q])
     pulse=Pulse(Constant(;duration=.1);amplitude=.1,offset=.1)
@@ -252,8 +257,8 @@ end
     device=QuantumDevice(:linked_maps)
     a=add_component!(device,make_qubit(:a;frequency=.13))
     b=add_component!(device,make_qubit(:b;frequency=.2))
-    left=AffineControlMap(:left;input=:voltage,output=a.variables["ν"],gain=.5,offset=.03)
-    right=AffineControlMap(:right;input=:voltage,output=b.variables["ν"],gain=.6,offset=.02)
+    left=test_linear_map(:left;input=:voltage,output=a.variables["ν"],gain=.5,offset=.03)
+    right=test_linear_map(:right;input=:voltage,output=b.variables["ν"],gain=.6,offset=.02)
     add_control_map!(device,left);add_control_map!(device,right)
     recipe=Recipe(device,[a,b])
     lp=Pulse(GaussianZero(.05;duration=.2);amplitude=.1,offset=.2)
@@ -278,7 +283,7 @@ end
         @test problem.problem.f([value],nothing) ≈ baseline atol=1e-8
     end
     result=CalibrationResult(problem,(;u=[.15],retcode=QD.SciMLBase.ReturnCode.Success))
-    replace_control_map!(device,AffineControlMap(:left;input=:voltage,output=a.variables["ν"],gain=2.))
+    replace_control_map!(device,test_linear_map(:left;input=:voltage,output=a.variables["ν"],gain=2.))
     @test result.recipe.model_recipe.control_maps[:left] == left
     @test result.provenance.prepared.model.control_maps[:left] == left
     saved=QuantumGate(:accepted,result)
@@ -297,11 +302,11 @@ end
     device=QuantumDevice(:map_folder)
     q=add_component!(device,make_qubit(:q;frequency=.13))
     variable=q.variables["ν"]
-    old=AffineControlMap(:line;input=:voltage,output=variable,gain=.5,offset=.02)
+    old=test_linear_map(:line;input=:voltage,output=variable,gain=.5,offset=.02)
     add_control_map!(device,old)
     older=Recipe(device,[q])
     add_recipe!(device,:older,older)
-    replace_control_map!(device,AffineControlMap(:line;input=:voltage,output=variable,gain=.7,offset=.03))
+    replace_control_map!(device,test_linear_map(:line;input=:voltage,output=variable,gain=.7,offset=.03))
     newer=Recipe(device,[q])
     add_recipe!(device,:newer,newer)
     pulse=Pulse(Constant(;duration=.1);amplitude=.1,offset=.1)
@@ -312,7 +317,7 @@ end
     derivation=(;recipe=physical,context=QD.capture_gate_context(device;include_recipes=false,include_maps=false),
         parameters=QD.RecipeMap(Dict(variable=>.13)),response_samples=((0.,1.),(1.,2.)),
         diagnostics=(;accuracy=:interpolation_consistency,sampled_only=true))
-    table=TabulatedControlMap(:table;input=:v,output=variable,voltage_knots=[0.,1.],flux_knots=[.1,.2],derivation)
+    table=ControlMap(:table;input=:v,output=variable,points=[0.,1.],values=[.1,.2],derivation)
     add_control_map!(device,table)
     tabrecipe=Recipe(device,older;control_maps=[table])
     add_recipe!(device,:tabulated,tabrecipe)
@@ -336,7 +341,7 @@ end
     merged=QD._capture_recipe_maps(nothing,[left,right],[],[:q])
     @test merged[:table] == table
     changed_derivation=(;derivation...,parameters=QD.RecipeMap(Dict(variable=>.14)))
-    changed=TabulatedControlMap(:table;input=:v,output=variable,voltage_knots=[0.,1.],flux_knots=[.1,.2],derivation=changed_derivation)
+    changed=ControlMap(:table;input=:v,output=variable,points=[0.,1.],values=[.1,.2],derivation=changed_derivation)
     @test !isequal(changed,table)
     @test_throws ArgumentError QD._capture_recipe_maps(nothing,[left,(;recipe=Leaf(component=:q,control_maps=Dict(:table=>changed)))],[],[:q])
     @test isempty(loaded.control_maps[:table].derivation.recipe.control_maps)
@@ -347,15 +352,15 @@ end
     b=QD.intern_recipe!(writer,newer,"newer")
     @test a["id"] != b["id"]
     @test QD.intern_recipe!(writer,draft(older),"draft")["id"] == a["id"]
-    first=TabulatedControlMap(:first;input=:v,output=variable,voltage_knots=[0,1],flux_knots=[0,1],derivation)
-    second=TabulatedControlMap(:second;input=:v,output=variable,voltage_knots=[0,1],flux_knots=[0,2],derivation)
+    first=ControlMap(:first;input=:v,output=variable,points=[0,1],values=[0,1],derivation)
+    second=ControlMap(:second;input=:v,output=variable,points=[0,1],values=[0,2],derivation)
     w=QD.RecordWriter()
     QD._encode_record(first,w,"first")
     response_nodes=length(w.recipes)
     QD._encode_record(second,w,"second")
     @test length(w.recipes)==response_nodes # Shared physical recipe tree is interned once.
     record=QD._encode_record(old,w,"map")
-    record["version"]=2
+    record["version"]=3
     reader=QD.RecordReader(w.recipes,w.arrays,Dict(),Set(),Dict(),Dict())
     @test_throws ArgumentError QD._decode_record(record,reader,"map")
     record=QD._encode_record(old,w,"map")
@@ -421,4 +426,45 @@ end
     restored=load_device(folder)
     @test isempty(restored.control_maps)
     @test isempty(restored.recipes[:plain].control_maps)
+end
+
+@testset "Archived numeric map records" begin
+    QD = QuantumDevices
+    x,y = Symbolics.variable.((:archive_x,:archive_y))
+    scalar = (;name=:scalar,inputs=(:v,),outputs=(x,),response=reshape([2.],1,1),offset=(.1,),
+        input_bounds=((-1.,1.),),output_bounds=nothing,metadata=(;))
+    matrix = (;name=:matrix,inputs=(:a,:b),outputs=(x,y),response=[1. .2;.3 1.],offset=(.1,.2),
+        input_bounds=nothing,output_bounds=nothing,metadata=(;))
+    table = (;name=:table,input=:v,output=x,voltage_knots=(0.,1.),flux_knots=(.1,.2),
+        derivation=(;diagnostics=(;sampled_only=true)),metadata=(;),extrapolation=:error)
+    for (kind,fields,point,expected) in (("affine",scalar,(.2,),(.5,)),
+        ("affine",matrix,(.2,.4),(.38,.66)),("tabulated",table,(.5,),(.15,)))
+        writer = QD.RecordWriter()
+        record = Dict("tag"=>"control_map","kind"=>kind,"version"=>1,
+            "fields"=>QD._encode_record(fields,writer,"archive"))
+        reader = QD.RecordReader(writer.recipes,writer.arrays,Dict(),Set(),Dict(),Dict())
+        restored = QD._decode_record(record,reader,"archive")
+        @test restored isa ControlMap
+        @test collect(map_values(restored,point)) ≈ collect(expected)
+        kind == "affine" && fields.name == :scalar && @test_throws DomainError map_values(restored,(2.,))
+        saved = QD._encode_record(restored,writer,"resaved")
+        @test saved["kind"] == "general" && saved["version"] == 2
+        reloaded = QD._decode_record(saved,reader,"resaved")
+        @test isequal(restored,reloaded)
+        @test hash(restored) == hash(reloaded)
+        record["version"] = 2
+        @test_throws ArgumentError QD._decode_record(record,reader,"badversion")
+    end
+    writer = QD.RecordWriter()
+    original = ControlMap(:general,PolynomialResponse([.1,2.]);input=:v,output=x,derivation=(;label=:captured))
+    record = QD._encode_record(original,writer,"general")
+    reader = QD.RecordReader(writer.recipes,writer.arrays,Dict(),Set(),Dict(),Dict())
+    restored = QD._decode_record(record,reader,"general")
+    @test restored.derivation == original.derivation
+    @test restored == original
+    record["version"] = 1
+    fields = QD._decode_record(record["fields"],reader,"fields")
+    fields = Base.structdiff(fields,(;derivation=nothing))
+    record["fields"] = QD._encode_record(fields,writer,"fields")
+    @test isnothing(QD._decode_record(record,reader,"version1").derivation)
 end

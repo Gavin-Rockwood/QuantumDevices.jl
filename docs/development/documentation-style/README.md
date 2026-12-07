@@ -139,56 +139,48 @@ unstable printed representations or exact optimizer trajectories. Label costly
 calibrations, sweeps and original-size tutorials explicitly as opt-in. Never run
 them merely to improve prose or diagrams.
 
-## Embedded Mermaid diagrams
+## Diagrams
 
-Write diagrams directly in fenced `mermaid` blocks, with `accTitle` and `accDescr`.
-Each diagram answers one named question and has an adjacent prose explanation.
-The text must remain understandable if the diagram cannot render. Do not replace
-diagrams with screenshots of Mermaid or generated raster assets.
+Show concrete object/function relationships and useful next actions. A diagram
+should explain where inputs go and what the reader can do with the result.
+Draw branches only for real alternatives; keep sequential construction steps in
+execution order. Include required device context and verify calls against source.
 
-These are local design heuristics, not upstream recommendations or substitutes
-for rendered review:
+For workflows readers should edit and run, put actual Julia code in each cell:
 
-- Aim for 3–6 nodes; split diagrams above 8 nodes unless the rendered result is
-  demonstrably clearer. Limit labels to roughly two short lines.
-- Name concrete objects and short calls. Do not combine an object's definition,
-  full API signature and side effects in one box.
-- Show one kind of relationship at a time: data flow, ownership or reuse.
-  Separate unrelated subgraphs into independent figures.
-- Show concise supported calls in diagrams when they explain an action. Keep full
-  signatures and keyword details in nearby code, using the same variable names.
-  Avoid escaped method syntax in nodes.
-- Prefer a vertical flow for narrow screens. Avoid dense cross-links, long edge
-  labels, decorative nodes and custom fixed font sizes that shrink the figure.
-- Use theme-compatible colors and visible edges. Color never carries the sole
-  meaning of a distinction.
+- Use plain `julia` fences with visible arguments and keyword values, preserving
+  native copy buttons. Explain shared setup and execution order; each sequential
+  cell may use variables introduced in earlier cells. Avoid placeholder calls.
+- Validate code separately. These cells show code without automatic example
+  outputs. Keep captions focused on purpose rather than narrating expected values.
+- A small scoped HTML/CSS layout can group the cells and connect their flow.
+  Label branches clearly without redundant instructions such as “Choose A or B”.
+  Include cautions only where they prevent a likely mistake in this workflow.
 
-Show what the reader can do with an object and where its inputs come from.
-Use concrete calls and useful branches: for example, a `NumericalModel` supplies
-`state(model, label)` and `model.spectrum`, or enters
-`make_hamiltonian(model, gate_recipe)` for compatible control reuse. A sequence
-of abstract nouns such as “definition → preparation → result” does not explain
-those choices. Connect a pulse to its `Control` target and `GateRecipe`, and
-connect a `GateEvolution` to the retrieval functions the reader needs.
+Conceptual diagrams also use actual API object and function names: show which
+objects a function accepts and produces, and where its result can be used.
+Explain assembly, reuse or ownership through actionable relationships. For
+example, a `Pulse` enters `Control`; controls and a `Recipe` enter `GateRecipe`.
+Show only the connections needed for the question. The difference from a
+runnable flow is the amount of code detail, not permission to use vague labels.
 
-Keep calls short and use line breaks; put full signatures and keyword details
-in nearby code or bullets. Include required device context in build labels.
-Check each displayed call against source: `validate_calibration(result)` is a
-real operation; an invented `validate(result)` is not. Split construction,
-runtime evaluation, ownership and reuse into separate figures when their edges
-would be ambiguous. Do not imply a recipe can be evolved directly or that a
-result changes when its source is edited.
+Use Mermaid for these relationships, with `accTitle`, `accDescr` and a brief
+adjacent explanation that remains understandable without rendering. Keep labels
+and supported calls short; put full signatures in nearby code. Show one
+relationship at a time and split diagrams that mix unrelated questions.
 
-Acceptance requires inspecting the actual rendered site at 360, 768 and 1280 CSS
-pixel viewport widths, in light and dark themes, at normal browser zoom. Also
-check 200% zoom for accessibility. As a local practical target, diagram labels
-should render at least 14 CSS pixels high at normal desktop content width;
-measure rendered text, not the unscaled SVG font declaration. A reader
-must read every label without zooming, follow every edge without ambiguity, and
-associate each object with nearby prose/code. There must be no clipped labels,
-overlapping arrows or page-wide overflow; optional panning is no excuse for an
-unreadable primary flow. If any of those fail, split or simplify the figure.
-Record the pages and viewports checked. A node-count check alone cannot pass it.
+Choose horizontal or vertical layouts according to the relationship. Keep
+comfortable spacing and readable text; stack code cells on narrow screens
+without implying that one alternative feeds another. Avoid cramped boxes,
+font shrinking, dense cross-links and long edge labels. Colors must work in both
+themes and cannot carry the sole meaning of a distinction.
+
+Inspect changed diagrams at 360, 768 and 1280 CSS px in light and dark themes
+at normal zoom. Keep labels and code at least 14 CSS px; check native copy
+buttons, connectors, clipping (including internal SVG labels), and page overflow.
+Split or reflow failures rather than shrinking text. Record the pages, widths
+and themes checked. If testing zoom, record the actual method; device scale is
+not browser zoom.
 
 ## Reference and docstrings
 

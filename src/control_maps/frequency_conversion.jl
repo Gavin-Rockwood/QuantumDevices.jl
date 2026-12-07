@@ -115,7 +115,7 @@ function _scan_transition_response(device,recipe,parameter,measure,flux_interval
     flux_samples isa Integer && flux_samples>=3 || throw(ArgumentError("flux_samples must be at least three"))
     physical = _map_free_recipe(snapshot_recipe(device,recipe))
     owners = collect_input_declarations(device,physical).owners
-    _validate_control_map_outputs(AffineControlMap(:response_parameter;input=:voltage,output=parameter,gain=1),_recipe_map_variables(device,owners))
+    _validate_control_map_outputs(ControlMap(:response_parameter, PolynomialResponse([0,1]);input=:voltage,output=parameter),_recipe_map_variables(device,owners))
     reference = build(device,physical;parameters)
     held = Dict{Num,Number}(reference.resolved_parameters)
     haskey(held,parameter) || throw(ArgumentError("swept parameter has no physical reference value"))
@@ -150,6 +150,6 @@ function flux_map_from_frequency(device::QuantumDevice,recipe::Recipe,frequency_
         flux_interval=Tuple(flux_interval),voltage_range=Tuple(voltage_range),measurement_label,
         measured_samples=table.measured_samples,response_samples=table.response_samples,
         diagnostics=table.diagnostics,interpolation=:linear,extrapolation=:error)
-    return TabulatedControlMap(name;input,output=parameter,voltage_knots=table.voltage_knots,
-        flux_knots=table.flux_knots,derivation,metadata)
+    return ControlMap(name;input,output=parameter,points=collect(table.voltage_knots),
+        values=collect(table.flux_knots),derivation,metadata)
 end

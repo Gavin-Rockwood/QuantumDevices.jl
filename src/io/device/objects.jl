@@ -92,3 +92,28 @@ function save(recipe::Recipe; name=recipe.name,path::AbstractString=pwd(),overwr
     destination = joinpath(_device_directory(path),_save_folder_name(name))
     return _save_object_bundle(destination,recipe;overwrite,code_sources,native_checkpoint)
 end
+
+_saved_kind(::AbstractControlMap) = "control_map"
+function _encode_save_family(map::AbstractControlMap, writer, path)
+    (isnothing(writer.context) || writer.inline_control_maps) && return nothing
+    return save(map, writer.context; path=_node_path(writer.context, path, map.name))
+end
+function save(map::AbstractControlMap, context::BundleWriter; path)
+    return _save_node(map, context, path, "control_map") do
+        _control_map_record(map, context.writer, path)
+    end
+end
+"""
+    save(map::AbstractControlMap; name=map.name, path=pwd(), overwrite=false,
+         code_sources=Dict(), native_checkpoint=false)
+
+Save a standalone control-map bundle in `path/name/` and return its absolute
+normalized directory. Custom responses require an explicit registered IO codec;
+source-dependent codecs also require declared `code_sources` and trusted loading.
+Preparation completes before the destination transaction commits.
+"""
+function save(map::AbstractControlMap; name=map.name, path::AbstractString=pwd(), overwrite=false,
+    code_sources=Dict(), native_checkpoint=false)
+    destination = joinpath(_device_directory(path), _save_folder_name(name))
+    return _save_object_bundle(destination, map; overwrite, code_sources, native_checkpoint)
+end

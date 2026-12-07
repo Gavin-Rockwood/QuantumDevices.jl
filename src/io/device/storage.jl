@@ -154,13 +154,13 @@ function _read_bundle(root; include_native = false)
     all(recipe_fingerprint(record) == id for (id, record) in recipes) || _ioerror(root, "recipe content ID mismatch")
     current = manifest["schema"] == 6
     kind = current ? manifest["root_kind"] : "device"
-    kind in ("device", "gate", "gate_recipe", "recipe", "pulse", "pulse_recipe", "envelope") ||
+    kind in ("device", "gate", "gate_recipe", "recipe", "pulse", "pulse_recipe", "envelope", "control_map") ||
         _ioerror(root, "unknown root kind")
     nodes = current ? Dict(id => YAML.load_file(_declared_file(root, manifest, file))
                           for (id, file) in manifest["object_nodes"]) : Dict{String,Any}()
     for (id, node) in nodes
         Set(keys(node)) == Set(("version", "kind", "value")) && node["version"] == 1 &&
-            node["kind"] in ("gate", "gate_recipe", "recipe", "control", "pulse", "pulse_recipe", "envelope") ||
+            node["kind"] in ("gate", "gate_recipe", "recipe", "control", "pulse", "pulse_recipe", "envelope", "control_map") ||
             _ioerror("objects/$id", "unsupported saved object schema")
     end
     definition = kind == "device" ? YAML.load_file(_declared_file(root, manifest, manifest["definition"])) : nothing

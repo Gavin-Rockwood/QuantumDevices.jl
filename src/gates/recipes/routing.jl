@@ -63,11 +63,11 @@ function _prepare_control_routes(gate,values,required)
     end
     for name in selected
         map = maps[name]
-        controls = Base.map(map.inputs) do input
+        controls = Tuple(Base.map(map.inputs) do input
             matches = [c for c in gate.controls if c.target isa ControlInput && isequal(c.target,ControlInput(name,input))]
             length(matches)==1 || throw(ArgumentError("map $name requires exactly one control for input $input"))
             only(matches)
-        end
+        end)
         isempty(intersect(targets,Set(map.outputs))) || throw(ArgumentError("direct/mapped or mapped/mapped physical output collision"))
         union!(targets,map.outputs)
         push!(groups,map=>controls)

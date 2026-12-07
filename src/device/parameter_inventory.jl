@@ -48,7 +48,7 @@ function parameter_inventory_roots(device)
 
     # Derivations own a map-free physical context and an explicit held input map.
     function derivation(map,address,active)
-        map isa TabulatedControlMap || return
+        map isa ControlMap || return
         data = map.derivation
         data isa NamedTuple && all(k->haskey(data,k),(:recipe,:context,:parameters,:parameter)) || return
         map in active && throw(ArgumentError("control-map derivation cycle at $address"))
