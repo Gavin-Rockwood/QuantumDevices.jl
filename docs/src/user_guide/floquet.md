@@ -4,14 +4,6 @@ After [gate evolution](gates.md), use Floquet analysis to study a genuinely
 periodic Hamiltonian and estimate a driven resonance. Use `E/h` units: GHz with
 ns. Propagation applies `2π` once; a finite pulse is not automatically periodic.
 
-```mermaid
-flowchart TD
-    accTitle: Compute reference modes and quasienergies
-    accDescr: Supply a periodic Hamiltonian and its period to get_floquet_basis, producing reference modes and quasienergies.
-    H["Periodic H + period T"] --> basis["get_floquet_basis(H, T)"]
-    basis --> fb["FloquetBasis<br/>quasienergies and reference modes"]
-```
-
 ## Reference modes and physical states
 
 This complete small example returns quasienergies, periodic modes and physical
@@ -29,23 +21,103 @@ physical = propagate_floquet_states(fb, H, 0.3)
 (; quasienergies=fb.e_quasi, mode_count=length(modes))
 ```
 
-Supply the same Hamiltonian again to propagate the reference modes. The two
-functions answer different questions:
+The same calculation separates into the cells below. Run cells 1–2, then either
+independent branch at 0.3 ns. Reference construction and both propagation calls
+perform numerical evolution. Supply the same Hamiltonian again: the basis does
+not store it. Branch A omits the dynamical phase; branch B includes it.
 
-```mermaid
-flowchart TD
-    accTitle: Retrieve periodic micromotion
-    accDescr: Supply the FloquetBasis, the same Hamiltonian and a time to propagate_floquet_modes for periodic modes without dynamical phase.
-    mode_inputs["fb + same H + time t"] --> mode_operation["propagate_floquet_modes<br/>(fb, H, t)"]
-    mode_operation --> modes["Periodic modes<br/>micromotion only"]
+```@raw html
+<div class="qd-code-flow">
 ```
 
-```mermaid
-flowchart TD
-    accTitle: Retrieve physical Floquet states
-    accDescr: Supply the FloquetBasis, the same Hamiltonian and a time to propagate_floquet_states for states including quasienergy dynamical phase.
-    state_inputs["fb + same H + time t"] --> state_operation["propagate_floquet_states<br/>(fb, H, t)"]
-    state_operation --> states["Physical states<br/>micromotion and dynamical phase"]
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>1. Define the periodic Hamiltonian</h3>
+```
+
+```julia
+using QuantumDevices
+using QuantumToolbox
+H = QobjEvo((
+    0.17sigmaz(),
+    (0.08sigmaz(),
+        (p, t) -> cos(2pi*t)),
+))
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>2. Capture the reference modes</h3>
+```
+
+```julia
+fb = get_floquet_basis(
+    H, 1.0;
+    evolution_settings=(;
+        abstol=1e-10,
+        reltol=1e-10,
+    ),
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<div class="qd-code-flow__branches">
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>A. Periodic micromotion</h3>
+```
+
+```julia
+modes =
+    propagate_floquet_modes(
+        fb, H, 0.3,
+    )
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>B. Physical states</h3>
+```
+
+```julia
+physical =
+    propagate_floquet_states(
+        fb, H, 0.3,
+    )
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+</div>
+```
+
+```@raw html
+</div>
 ```
 
 - `fb.e_quasi`: frequency-unit quasienergies folded into `[-1/(2T), 1/(2T))`.

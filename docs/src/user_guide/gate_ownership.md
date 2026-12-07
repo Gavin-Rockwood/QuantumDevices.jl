@@ -4,13 +4,104 @@ Keep working gates on a device, then detach a copy with an embedded model
 recipe. Start with [gate recipes](gate_recipes.md). These operations perform no
 model build, calibration or evolution.
 
-```mermaid
-flowchart TD
-    accTitle: Register or detach a working gate
-    accDescr: Register an embedded gate under a device model name, then detach an independent copy without removing the original.
-    embedded["Embedded working gate"] -->|add_gate!| named["Registered gate"]
-    named -->|detach| copy["Independent embedded copy"]
+Run cells 1–2 in order, then use either independent branch. This standalone
+workflow is an alternative to the executable example below; both start with
+a fresh device. Registration changes the supplied gate’s model reference.
+Retrieval returns that gate; detachment embeds a copy and leaves its entry in place.
+
+```@raw html
+<div class="qd-code-flow">
 ```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>1. Construct an embedded working gate</h3>
+```
+
+```julia
+using QuantumDevices
+
+device = QuantumDevice(
+    :gate_library)
+q = add_component!(
+    device,
+    make_qubit(:q;
+        frequency=1.0))
+model_recipe = Recipe(
+    device, [q]; name=:idle)
+gate = QuantumGate(
+    :idle_half,
+    GateRecipe(model_recipe;
+        duration=0.5))
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>2. Register the working gate</h3>
+```
+
+```julia
+add_gate!(
+    device, (:idle, :half),
+    gate)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<div class="qd-code-flow__branches">
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>A. Retrieve the same working gate</h3>
+```
+
+```julia
+registered = get_gate(
+    device, (:idle, :half))
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>B. Detach an independent copy</h3>
+```
+
+```julia
+independent = detach(
+    device, gate)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+</div>
+```
+
+```@raw html
+</div>
+```
+
 
 ## Register a working definition
 

@@ -31,26 +31,103 @@ The output selects `drive/amplitude`. With `H=A X` in GHz and duration 1 ns,
 the ideal amplitude is 0.25. Construction is cheap; the following continuation
 runs the optimizer and validation explicitly, outside documentation execution:
 
-```julia
-result = solve(problem;maxiters=60) # default bound-aware NLopt Nelder–Mead
-result.solution.retcode
-checked = validate_calibration(result;save_evolution=true)
-checked.validation.loss
-accepted = QuantumGate(:X,checked)
+Continue from `prepared` and `target` in the complete `calibration_setup`
+example above, running these cells in order. Cell 1 restates the same problem;
+cell 2 uses the default bound-aware NLopt Nelder–Mead optimizer.
+
+```@raw html
+<div class="qd-code-flow">
 ```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>1. Capture the bounded amplitude problem</h3>
+```
+
+```julia
+problem = CalibrationProblem(
+    prepared,
+    ["drive/amplitude"],
+    target;
+    states=[(0,), (1,)],
+    lb=[.1], ub=[.4],
+    evolution_settings=(;
+        abstol=1e-9,
+        reltol=1e-9))
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>2. Solve and inspect native status</h3>
+```
+
+```julia
+result = solve(problem;
+    maxiters=60)
+result.solution.retcode
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>3. Validate and inspect the physical loss</h3>
+```
+
+```julia
+checked =
+    validate_calibration(
+        result;
+        save_evolution=true)
+checked.validation.loss
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>4. Adopt the inspected candidate</h3>
+```
+
+```julia
+accepted = QuantumGate(
+    :X, checked)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+</div>
+```
+
 
 Inspect the native return code and validation loss before adopting a candidate.
 A solved candidate alone does not establish a successful or converged fit.
+Adoption can reject an unsuccessful native status; validation returns a new
+result and preserves the native solution.
 
-```mermaid
-flowchart TD
-    accTitle: Fit and validate physical controls
-    accDescr: Solve a calibration problem to capture a candidate, then validate with an explicit evolution.
-    inputs["prepared + pulse paths<br/>target + ordered states"] --> problem["CalibrationProblem"]
-    problem --> result["solve(problem)<br/>CalibrationResult"]
-    result --> checked["result.solution.retcode<br/>validate_calibration(result)<br/>new result with validation loss"]
-    checked --> working["QuantumGate(name, checked)<br/>explicit adoption"]
-```
 
 `solve` is the re-exported SciMLBase function. It returns a `CalibrationResult`
 with a concrete `.recipe` and untouched native `.solution`; capturing the result

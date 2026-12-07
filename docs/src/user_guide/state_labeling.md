@@ -64,24 +64,140 @@ seed and first sample have different coordinates. See
 
 ## [Interaction-ramp meaning and ambiguity](@id Interaction-ramp-meaning-and-ambiguity)
 
-```mermaid
-flowchart TD
-    accTitle: Assign dressed occupation labels
-    accDescr: Start with upstream product states, turn on the new interaction along a sampled ramp, and follow overlaps to final dressed states.
-    product["Product-state labels"] -->|sample interaction ramp| ramp["Eigenstate samples"]
-    ramp -->|track_states| dressed["Dressed labels and diagnostics"]
-```
-
 A label follows the sampled interaction ramp, rather than the largest final bare
 component. Increase sampling density and check label stability near small gaps.
 Degenerate eigenvectors have no unique individual labels.
 
-Illustrative continuation for your declared `device` and `components`:
+This complete four-state example uses component order `(:q, :r)`, separately
+from the three-component illustration above. `dressing=true` enables labels
+by default; the build owns the numerical ramp. Here 60 linear samples and global
+assignment make that path explicit. Run cells 1–2, then inspect either branch.
+The diagnostic describes continuity along the ramp, not a probability that the
+label is correct.
+
+```@raw html
+<div class="qd-code-flow">
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>1. Declare the qubit–resonator system</h3>
+```
 
 ```julia
-options = (; method=:global, nsteps=60, trajectory=identity, overlap_threshold=0.7)
-recipe = Recipe(device, components; dressing=true, dressing_options=options)
-unlabeled = Recipe(device, components; dressing=false, dressing_options=options)
+using QuantumDevices
+device = QuantumDevice(
+    :labeling,
+)
+q = add_component!(
+    device,
+    make_qubit(:q;
+        frequency=1.0),
+)
+r = add_component!(
+    device,
+    make_resonator(:r;
+        frequency=2.0,
+        dimension=3),
+)
+coupling = Interaction(
+    :coupling,
+    0.01 * q.operators["x"] *
+    (r.operators["a"] +
+        r.operators["a"]'),
+)
+options = (;
+    method=:global,
+    nsteps=60,
+    trajectory=identity,
+    overlap_threshold=0.7,
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>2. Build and follow the interaction ramp</h3>
+```
+
+```julia
+recipe = Recipe(
+    device, [q, r];
+    states=Dict(
+        q=>0:1, r=>0:1),
+    interactions=[coupling],
+    dressing=true,
+    dressing_options=options,
+)
+model = build(
+    device, recipe,
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<div class="qd-code-flow__branches">
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>A. Retrieve the labeled eigenstate</h3>
+```
+
+```julia
+ket = model.states(1, 0)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>B. Inspect label continuity</h3>
+```
+
+```julia
+eigensystem =
+    model.eigensystem
+tracking =
+    eigensystem.tracking
+diagnostic =
+    tracking.diagnostics(1, 0)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+</div>
+```
+
+```@raw html
+</div>
+```
+
+To omit labels for this same declaration:
+
+```julia
+unlabeled = Recipe(device, [q, r];
+    states=Dict(q=>0:1, r=>0:1), interactions=[coupling],
+    dressing=false, dressing_options=options)
 ```
 
 - `method`: `:quick` by default; `:global` maximizes total squared overlap.

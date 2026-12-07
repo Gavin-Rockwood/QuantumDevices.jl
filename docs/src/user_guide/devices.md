@@ -7,6 +7,79 @@ save a file.
 
 ## Register components and a model definition
 
+Run these cells in order as a standalone workflow. They are an alternative
+view of the executable example below; start with a fresh device rather than
+registering the same name twice. The result is a captured definition, without
+matrix construction or file IO.
+
+```@raw html
+<div class="qd-code-flow">
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>1. Register the physical declaration</h3>
+```
+
+```julia
+using QuantumDevices
+
+device = QuantumDevice(
+    :device_library)
+q = add_component!(
+    device,
+    make_qubit(:q;
+        frequency=1.0))
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>2. Capture and register a model definition</h3>
+```
+
+```julia
+model_recipe = Recipe(
+    device, [q]; name=:idle)
+saved = add_recipe!(
+    device, model_recipe)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>3. Retrieve the registered definition</h3>
+```
+
+```julia
+registered =
+    device.recipes[:idle]
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+</div>
+```
+
+The executable version also checks registry ownership:
+
 ```@example devices
 using QuantumDevices
 device = QuantumDevice(:device_library)
@@ -35,14 +108,6 @@ a captured model definition; no Hamiltonian has been built.
 procedure for adding a `QuantumGate`, sharing its model recipe, moving entries
 and obtaining an independent copy.
 
-```mermaid
-flowchart TD
-    accTitle: Register a working gate or detach a copy
-    accDescr: add_gate! registers a QuantumGate and changes its embedded model recipe to a registered name. detach returns an independent embedded gate without removing the registered gate.
-    embedded["QuantumGate<br/>embedded Recipe"] -->|"add_gate!(device, gate)"| registry["device.gates registry<br/>named model Recipe"]
-    registry -->|"get_gate(device, name)"| registered["Registered working gate"]
-    registered -->|"detach(device, gate)"| copy["Independent QuantumGate<br/>embedded Recipe"]
-```
 
 `add_gate!` changes both registration and the supplied working gate's model
 reference. `get_gate` returns that working gate. `detach` returns a copy and

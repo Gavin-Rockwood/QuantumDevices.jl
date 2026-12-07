@@ -43,14 +43,77 @@ The tighter solver tolerances support these accuracy checks for this small probl
 
 ## From control to result
 
-```mermaid
-flowchart TD
-    accTitle: Build and inspect a qubit rotation
-    accDescr: Build the gate recipe, evolve the prepared gate, then project its result onto the ordered Pauli basis.
-    recipe["GateRecipe"] -->|build| prepared["PreparedGate"]
-    prepared -->|evolve| result["GateEvolution"]
-    result -->|gate_matrix| matrix["Ordered gate matrix"]
+Continue the complete `first_rotation` example above. These cells show its
+build, evolution and measurement in order; `basis_states` is the explicit Pauli
+basis defined there. They repeat the calculation only if run again.
+
+```@raw html
+<div class="qd-code-flow">
 ```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>1. Build the physical gate</h3>
+```
+
+```julia
+prepared = build(
+    device, gate_recipe,
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>2. Evolve for 1 ns</h3>
+```
+
+```julia
+result = evolve(
+    prepared;
+    saveat=range(
+        0, 1; length=41,
+    ),
+    abstol=1e-9,
+    reltol=1e-9,
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>3. Measure ordered amplitudes</h3>
+```
+
+```julia
+M = gate_matrix(
+    result;
+    states=basis_states,
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+</div>
+```
+
 
 - `model_recipe` defines one Pauli qubit; zero frequency removes idle precession.
 - `A` has zero idle value. The control replaces it with the pulse's coefficient.

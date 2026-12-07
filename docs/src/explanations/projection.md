@@ -45,16 +45,106 @@ This distinction applies to both idle and gate expressions. Individual
 `model.operators` are useful for measurements and inspection, but multiplying
 them is not a substitute for compiling a parent-space symbolic operator word.
 
-## Identify the coordinates
+Continuing the complete three-state `projection` example above, reuse its
+`device` and `recipe` (`dressing=false`). Run cell 1 and both branches before
+cell 3. Branch B is a comparison, not a compilation procedure. `different` is
+`true`: projecting the complete square retains parent-space excursions that
+multiplying projected factors removes.
 
-```mermaid
-flowchart TD
-    accTitle: Construct a retained model basis
-    accDescr: Select upstream eigenvectors as a retained basis, project complete operator words into it, then diagonalize without changing stored coordinates.
-    parent["Upstream eigenvectors"] -->|select columns| basis["Retained basis P"]
-    basis -->|project complete words| H["Hamiltonian and operators"]
-    H -->|diagonalize| states["Eigenstates in those coordinates"]
+```@raw html
+<div class="qd-code-flow">
 ```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>1. Build with the complete square term</h3>
+```
+
+```julia
+input = recipe.inputs.c
+square = Interaction(
+    :square,
+    input.operators.x^2,
+)
+gate = build(
+    device,
+    GateRecipe(recipe;
+        duration=1.,
+        terms=[square]),
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<div class="qd-code-flow__branches qd-code-flow__branches--join">
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>A. Compile the projected product</h3>
+```
+
+```julia
+compiled =
+    make_hamiltonian(gate)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>B. Compare with projected factors</h3>
+```
+
+```julia
+operators =
+    gate.model.operators
+naive = operators[
+    OperatorRef(:c, :x),
+]^2
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+</div>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>3. Compare both expressions</h3>
+```
+
+```julia
+different = !(
+    compiled ≈ naive
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+</div>
+```
+
+## Identify the coordinates
 
 Built-in transmon leaf operators stay in their charge construction basis. A
 composite explicitly selects eigenvector columns from each upstream model;

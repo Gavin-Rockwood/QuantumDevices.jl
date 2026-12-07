@@ -29,13 +29,120 @@ size(H)
 The result is `(3, 3)`. The assertion checks the declared operator formula against
 its numerical evaluation; operator multiplication happens in the supplied basis.
 
-```mermaid
-flowchart TD
-    accTitle: Evaluate a symbolic Hamiltonian
-    accDescr: Supply scalar values and numerical operators to evaluate an ordered expression as a numerical Hamiltonian.
-    inputs["expression: ordered operators<br/>defaults: scalar values<br/>operators: numerical matrices"] --> evaluate["evaluate(expression,<br/>defaults, operators)"]
-    evaluate --> H["Numerical Hamiltonian<br/>supplied construction basis"]
+The cells below restate the complete example without its output. Run the shared
+setup first, then both independent input branches before evaluating. No recipe
+or model build is needed.
+
+```@raw html
+<div class="qd-code-flow">
 ```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>1. Declare scalar identities and idle values</h3>
+```
+
+```julia
+using QuantumDevices
+import Symbolics
+import QuantumToolbox as QT
+variables, idle =
+    component_parameters(
+        :q;
+        EC=0.25,
+        EJ=18.0,
+    )
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<div class="qd-code-flow__branches qd-code-flow__branches--join">
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>A. Declare the ordered expression</h3>
+```
+
+```julia
+EC, EJ = (
+    variables["EC"],
+    variables["EJ"],
+)
+n, J = (
+    op(:q, :charge),
+    op(:q, :jump),
+)
+expression = 4EC*n^2 - EJ*J/2
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>B. Supply numerical inputs</h3>
+```
+
+```julia
+operators = Dict(
+    OperatorRef(
+        :q, :charge,
+    ) => QT.num(3)-1,
+    OperatorRef(
+        :q, :jump,
+    ) => (
+        QT.destroy(3) +
+        QT.destroy(3)'
+    ),
+)
+defaults = Dict(
+    variables[alias] => value
+    for (alias, value) in idle
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+</div>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>2. Evaluate using both A and B</h3>
+```
+
+```julia
+H = evaluate(
+    expression,
+    defaults,
+    operators,
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+</div>
+```
+
 
 Inputs supply scalar values and numerical operators in the same basis.
 Use ordinary Symbolics scalar expressions (`sqrt(EC)`, `cospi(flux)`, products).

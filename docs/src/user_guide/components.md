@@ -30,15 +30,89 @@ and perform no diagonalization.
 
 Hamiltonian inputs use `E/h` frequency units; `flux` means `Φext/Φ0`.
 
-```mermaid
-flowchart TD
-    accTitle: Build from component declarations
-    accDescr: Select components in a recipe, then build to obtain a numerical model.
-    declaration["make_qubit / make_transmon<br/>component declaration"] --> register["add_component!(device, component)"]
-    register --> recipe["Recipe(device, components;<br/>states, interactions)"]
-    recipe --> model["build(device, recipe)<br/>NumericalModel"]
-    model --> inspect["model.spectrum<br/>state(model, label)"]
+Continue the constructor example above with `q` alone; `r`, `t` and `ft` do not
+join this model. Run the cells in order. Registration changes the device; only
+the build generates matrices and diagonalizes the Hamiltonian.
+
+```@raw html
+<div class="qd-code-flow">
 ```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>1. Register the selected qubit</h3>
+```
+
+```julia
+device = QuantumDevice(
+    :component_flow,
+)
+add_component!(device, q)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>2. Capture the model definition</h3>
+```
+
+```julia
+model_recipe = Recipe(
+    device, [q],
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>3. Build the two-state model</h3>
+```
+
+```julia
+model = build(
+    device, model_recipe,
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>4. Inspect its energies</h3>
+```
+
+```julia
+energies = model.spectrum
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+</div>
+```
+
 
 Constructors declare the physics; recipes choose retained states; `build`
 produces Hamiltonians and states. Continue to [build a model](models.md).

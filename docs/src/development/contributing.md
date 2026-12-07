@@ -143,9 +143,9 @@ direct solver calls using `make_hamiltonian(...; scalar=2pi)`; built-in `evolve`
 - Put runnable tutorial code in named `@example` blocks. Use assertions for expected behavior and small deterministic models.
 - Keep output plots and temporary bundles in the build or temporary directories.
 - Add pages to the navigation in `docs/make.jl`.
-- Write workflow diagrams directly in fenced `mermaid` blocks; the VitePress
-  Mermaid plugin renders them after Documenter preserves the fences. Include
-  `accTitle` and `accDescr` for an accessible description. See the
+- Show runnable workflows in copyable Julia code cells with scoped HTML/CSS
+  connectors, following the [diagram style](https://github.com/Gavin-Rockwood/QuantumDevices.jl/blob/dev/docs/development/documentation-style/README.md#diagrams).
+  Keep execution outputs outside the flow; see the
   [workflow diagrams](../getting_started/workflow.md) for examples.
 - Run the production build, package tests for source changes, and `git diff --check`.
 

@@ -35,13 +35,57 @@ leaf still shows its construction dimension of three. `graph(device, recipe)`
 inspects the planned construction without generating matrices or diagonalizing
 a Hamiltonian.
 
-```mermaid
-flowchart TD
-    accTitle: Declare couplings before numerical construction
-    accDescr: Recipe captures registered q and r and their coupling through its interactions keyword. build generates the coupled NumericalModel.
-    inputs["q, r and coupling"] -->|"Recipe with interactions"| recipe["model_recipe<br/>Recipe"]
-    recipe -->|"build(device, model_recipe)"| model["model<br/>NumericalModel"]
+Continue the registered `q`, `r` and `coupling` setup above. These cells show
+the definition and numerical build; the executable `graph` example above stays
+a separate inspection of the recipe tree.
+
+```@raw html
+<div class="qd-code-flow">
 ```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>1. Capture the coupled four-state definition</h3>
+```
+
+```julia
+model_recipe = Recipe(
+    device, [q, r];
+    name=:idle,
+    states=Dict(
+        q=>0:1, r=>0:1,
+    ),
+    interactions=[coupling],
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>2. Build the coupled model</h3>
+```
+
+```julia
+model = build(
+    device, model_recipe,
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+</div>
+```
+
 
 The constructor captures `interactions=[coupling]`; `build(device, model_recipe)`
 performs the numerical construction. Continue in [numerical models](models.md)
@@ -124,14 +168,105 @@ upstream model, projects its Hamiltonian and operators onto those three
 selected eigenvectors, then assembles the six-state model with the new link.
 The original qubit–resonator coupling remains inherited inside `pair`.
 
-```mermaid
-flowchart TD
-    accTitle: Reduce a coupled pair before adding a qubit
-    accDescr: Recipe keeps three coupled eigenstates from model_recipe, a downstream Recipe groups that reduced pair with q2 and adds link, and build returns a six-state NumericalModel.
-    pair["model_recipe<br/>4-state coupled pair"] -->|"Recipe with states=0:2"| reduced["reduced<br/>3 retained pair states"]
-    reduced -->|"Recipe with pair, q2, link"| larger["larger_recipe"]
-    larger -->|"build(device, larger_recipe)"| model["model<br/>6 states"]
+Continue the preceding reduction and second-qubit examples, using `device`,
+`model_recipe`, `r` and the already registered `q2`. Run both independent
+definition branches, then assemble and build. The original
+coupling is inherited through `reduced`; `link` adds the second qubit coupling.
+
+```@raw html
+<div class="qd-code-flow">
 ```
+
+```@raw html
+<div class="qd-code-flow__branches qd-code-flow__branches--join">
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>A. Retain three coupled pair states</h3>
+```
+
+```julia
+reduced = Recipe(
+    model_recipe;
+    states=0:2,
+    name=:pair_three,
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>B. Define the link to the registered second qubit</h3>
+```
+
+```julia
+link = Interaction(
+    :link,
+    0.005 * (
+        r.operators["a"] +
+        r.operators["a"]'
+    ) * q2.operators["x"],
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+</div>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>1. Assemble using both A and B</h3>
+```
+
+```julia
+larger_recipe = Recipe(
+    device, [q, r, q2];
+    name=
+    :two_qubits_and_resonator,
+    inputs=(pair=reduced,),
+    interactions=[link],
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>2. Build the six-state model</h3>
+```
+
+```julia
+model = build(
+    device, larger_recipe,
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+</div>
+```
+
 
 The `inputs=(pair=reduced,)` alias makes `pair` the first tensor factor;
 uncovered components follow in the supplied component order, here just `q2`.

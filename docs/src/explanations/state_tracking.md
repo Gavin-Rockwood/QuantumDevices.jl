@@ -93,13 +93,115 @@ final.saved_steps
 
 ### Assignment and phase
 
-```mermaid
-flowchart TD
-    accTitle: Match state identity through a sweep
-    accDescr: Compare previous states with new candidates, assign one candidate to each reference, and align the selected ket phases.
-    previous["Previous states"] -->|squared overlaps| candidates["Candidate overlaps"]
-    candidates -->|one-to-one assignment| selected["Selected kets"]
-    selected -->|phase alignment| next["References for next step"]
+This complete two-state example swaps candidate order and changes one ket phase
+while keeping a fixed coordinate basis. Run cells 1–2, then any inspection branch.
+The tracker owns assignment and phase alignment; inputs remain unchanged. The
+left trajectory has zero-based indices `[0, 1]` and zero energy at both samples;
+sample indexing remains one-based. No coordinate transport is needed.
+
+```@raw html
+<div class="qd-code-flow">
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>1. Supply fixed-basis candidate histories</h3>
+```
+
+```julia
+using QuantumDevices
+using QuantumToolbox: basis
+history = [
+    [basis(2, 0),
+        basis(2, 1)],
+    [-basis(2, 1),
+        basis(2, 0)],
+]
+energy_history = [
+    [0.0, 1.0], [1.0, 0.0],
+]
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>2. Track identity and align phases</h3>
+```
+
+```julia
+result = track_states(
+    history;
+    keys=(:left, :right),
+    other=(;
+        energies=
+            energy_history,
+    ),
+    method=:global,
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<div class="qd-code-flow__branches">
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>A. Inspect assignments and aligned states</h3>
+```
+
+```julia
+indices = result.indices(
+    :left,
+)
+states = result.states(:left)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>B. Inspect continuity and assigned energies</h3>
+```
+
+```julia
+accuracy = result.accuracy
+minimum_overlaps =
+    accuracy.minimum_overlaps(
+        :left,
+    )
+energies =
+    result.other.energies(
+        :left,
+    )
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+</div>
+```
+
+```@raw html
+</div>
 ```
 
 - `method=:quick`: visit references in order and choose the best available
@@ -134,14 +236,6 @@ For example, retaining the lowest five upstream eigenvectors at each flux change
 what a ket's coordinates mean. Equal dimensions do not establish equal bases;
 changing eigenvectors or energy ranks in a fixed basis needs no transport.
 
-```mermaid
-flowchart TD
-    accTitle: Compare states after a basis change
-    accDescr: Express the previous ket in the next sample coordinates before tracking overlaps against candidates in those coordinates.
-    old["Previous coordinates"] -->|coordinate map T| mapped["Next coordinates"]
-    mapped -->|track_states| match["Candidate assignment"]
-```
-
 With orthonormal embeddings into one common physical basis:
 
 ```math
@@ -173,6 +267,106 @@ result = track_states(history; keys=(:physical0, :physical1),
     transports=[swap_coordinates])
 @assert result.indices(:physical0) == [0, 1]  # zero-based candidate indices
 @assert result.states(:physical0)[2] ≈ basis(2, 1)
+```
+
+Continuing the complete reversed-coordinate example immediately above (including
+its `QuantumDevices` and `QuantumToolbox: Qobj, basis` imports), the independent
+inputs join at cell 3. Run A and B before cell 3, then cell 4. The resulting
+indices are `[0, 1]`; the map converts previous coordinates into the next sample.
+
+```@raw html
+<div class="qd-code-flow">
+```
+
+```@raw html
+<div class="qd-code-flow__branches qd-code-flow__branches--join">
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>A. Supply reversed-coordinate samples</h3>
+```
+
+```julia
+history = [
+    [basis(2, 0),
+        basis(2, 1)],
+    [basis(2, 0),
+        basis(2, 1)],
+]
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>B. Supply the coordinate map</h3>
+```
+
+```julia
+swap_coordinates = Qobj([
+    0.0 1.0
+    1.0 0.0
+])
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+</div>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>3. Track with both histories and map</h3>
+```
+
+```julia
+result = track_states(
+    history;
+    keys=(
+        :physical0,
+        :physical1,
+    ),
+    transports=[
+        swap_coordinates,
+    ],
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>4. Inspect the physical trajectory</h3>
+```
+
+```julia
+indices = result.indices(
+    :physical0,
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+</div>
 ```
 
 ### Following a small seed through larger candidate samples

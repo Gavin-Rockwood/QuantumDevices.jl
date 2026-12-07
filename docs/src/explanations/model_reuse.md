@@ -4,15 +4,6 @@ Reuse avoids rebuilding a numerical basis when only the controls change. Start
 with [model construction](../user_guide/models.md) and
 [gate preparation](../user_guide/gate_recipes.md).
 
-```mermaid
-flowchart TD
-    accTitle: Compile controls in a compatible cached basis
-    accDescr: A captured numerical model and compatible gate definition compile to a Hamiltonian without rebuilding the model.
-    recipe["build(device, recipe;<br/>parameters)"] --> model["NumericalModel<br/>basis and operating point"]
-    model --> compile["make_hamiltonian<br/>(model, gate)"]
-    compile --> H["Hamiltonian in captured basis<br/>gate: compatible GateRecipe<br/>or working QuantumGate"]
-```
-
 ## [Compatible reference models](@id Compatible-reference-models)
 
 This complete example compiles a flux excursion in a four-state transmon basis.
@@ -35,6 +26,88 @@ size(hamiltonian(nothing, 2.0))
 
 The result is `(4, 4)`. Compilation preserves the reference basis and labels;
 it does not diagonalize, track states, call generators or build implicitly.
+
+Continuing the complete flux-excursion example above, the two independent
+branches share `device`, `recipe` and `flux`. Run both before cell 3: compilation
+needs the captured numerical model and the compatible gate definition. Only
+branch A builds a basis; cell 3 returns a 4×4 Hamiltonian in that basis.
+
+```@raw html
+<div class="qd-code-flow">
+```
+
+```@raw html
+<div class="qd-code-flow__branches qd-code-flow__branches--join">
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>A. Capture the operating point</h3>
+```
+
+```julia
+model = build(
+    device, recipe;
+    parameters=Dict(
+        flux => 0.2),
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>B. Declare the flux control</h3>
+```
+
+```julia
+pulse = Pulse(
+    GaussianZero(1;
+        duration=4);
+    amplitude=0.03,
+    offset=flux,
+)
+gate = GateRecipe(
+    recipe;
+    controls=[Control(
+        :flux, flux, pulse,
+    )],
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+</div>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>3. Compile using both captures</h3>
+```
+
+```julia
+hamiltonian =
+    make_hamiltonian(
+        model, gate,
+    )
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+</div>
+```
 
 ## Compatibility
 

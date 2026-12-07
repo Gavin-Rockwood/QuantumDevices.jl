@@ -110,3 +110,91 @@ mjx-container[jax='SVG'] { max-width: 100%; overflow-x: auto; overflow-y: hidden
   margin: 1.5rem 0;
 }
 .vp-doc .qd-control-flow__arrow { text-align: center; }
+
+/* Shared copyable flows; native code scrolling and copy buttons stay intact. */
+.vp-doc .qd-code-flow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  margin: 1.5rem 0;
+}
+.vp-doc .qd-code-flow__arrow {
+  color: var(--vp-c-text-2);
+  text-align: center;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+.vp-doc .qd-code-flow__branches {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 1rem;
+  padding-top: 1.5rem;
+}
+.vp-doc .qd-code-flow__branches::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 25%;
+  right: 25%;
+  border-top: 1px solid var(--vp-c-text-2);
+}
+.vp-doc .qd-code-flow__branches::after {
+  content: "";
+  position: absolute;
+  top: -1rem;
+  left: 50%;
+  height: 1rem;
+  border-left: 1px solid var(--vp-c-text-2);
+}
+.vp-doc .qd-code-flow__branches > .qd-code-flow__cell {
+  position: relative;
+}
+.vp-doc .qd-code-flow__branches > .qd-code-flow__cell::before {
+  content: "";
+  position: absolute;
+  top: -1.5rem;
+  left: 50%;
+  height: 1.5rem;
+  border-left: 1px solid var(--vp-c-text-2);
+}
+.vp-doc .qd-code-flow__branches--join {
+  align-items: stretch;
+  padding-top: 0;
+  padding-bottom: 1.5rem;
+}
+.vp-doc .qd-code-flow__branches--join::before {
+  top: auto;
+  bottom: 0;
+}
+.vp-doc .qd-code-flow__branches--join::after {
+  top: auto;
+  bottom: -1rem;
+}
+.vp-doc .qd-code-flow__branches--join > .qd-code-flow__cell::before {
+  top: auto;
+  bottom: -1.5rem;
+}
+@media (max-width: 767px) {
+  .vp-doc .qd-code-flow__branches {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+  /* Branch headings preserve independence when cards stack. */
+  .vp-doc .qd-code-flow__branches::before,
+  .vp-doc .qd-code-flow__branches::after,
+  .vp-doc .qd-code-flow__branches > .qd-code-flow__cell::before {
+    display: none;
+  }
+}
+
+/* Syntax wraps in source do the main work; keep long names inside narrow cards. */
+.vp-doc .qd-code-flow .qd-code-flow__cell pre code {
+  width: auto;
+  min-width: 0;
+  padding-inline: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

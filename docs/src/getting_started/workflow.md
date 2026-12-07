@@ -9,14 +9,86 @@ Each transition has a separate purpose; a recipe itself cannot be evolved.
 `Recipe` selects device inputs, interactions and retained states. Building it
 produces the Hamiltonian and states used by spectral and gate calculations.
 
-```mermaid
-flowchart TD
-    accTitle: Build once and inspect a model
-    accDescr: Build a Recipe in a device context to get a NumericalModel, then inspect its spectrum or use it to compile compatible controls.
-    inputs["device + model_recipe"] --> build["build(device, model_recipe)"]
-    build --> model["NumericalModel"]
-    model --> uses["Inspect: model.spectrum<br/>States: state(model, label)<br/>Reuse: make_hamiltonian<br/>(model, gate_recipe)"]
+Run this shared frequency-excursion setup first. It supplies the variables for
+all flows on this page; declaring it performs no numerical build.
+
+```julia
+using QuantumDevices
+device = QuantumDevice(:frequency_excursion)
+q = add_component!(device, make_qubit(:q; frequency=1.0))
+model_recipe = Recipe(device, [q]; name=:idle)
+frequency = q.variables["ν"]
+pulse = Pulse(GaussianZero(0.3; duration=2.0);
+    amplitude=0.1, offset=frequency)
+control = Control(:frequency, frequency, pulse)
+gate_recipe = GateRecipe(model_recipe; controls=[control])
 ```
+
+Build the model first, then run either independent branch.
+
+```@raw html
+<div class="qd-code-flow">
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>1. Build the reference model</h3>
+```
+
+```julia
+model = build(
+    device, model_recipe,
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<div class="qd-code-flow__branches">
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>A. Inspect the spectrum</h3>
+```
+
+```julia
+energies = model.spectrum
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>B. Compile compatible controls</h3>
+```
+
+```julia
+H = make_hamiltonian(
+    model, gate_recipe,
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+</div>
+```
+
+```@raw html
+</div>
+```
+
 
 Follow [the coupled-model tutorial](../tutorials/coupled_models.md) for spectra.
 Reuse keeps the captured basis and operating point; see
@@ -28,14 +100,77 @@ operator products. A fresh gate build constructs its own reference model.
 A pulse becomes a physical control when `Control` pairs it with a scalar target.
 `terms` optionally adds driven operator expressions to the reference Hamiltonian.
 
-```mermaid
-flowchart TD
-    accTitle: Assemble a physical gate definition
-    accDescr: A pulse and physical scalar target form a Control. GateRecipe combines controls, a model recipe and optional Interaction terms.
-    inputs["Pulse + scalar target"] --> control["Control<br/>(name, target, pulse)"]
-    control --> gate["GateRecipe(model_recipe;<br/>controls, terms)"]
-    gate --> meaning["model_recipe: reference H<br/>controls: replace scalar values<br/>terms: extra driven operators"]
+With the shared setup above, these declaration cells show how the frequency
+pulse enters the gate. Run them in order. The full baseline is 1 GHz.
+
+```@raw html
+<div class="qd-code-flow">
 ```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>1. Set the frequency waveform</h3>
+```
+
+```julia
+pulse = Pulse(
+    GaussianZero(
+        0.3; duration=2.0,
+    );
+    amplitude=0.1,
+    offset=frequency,
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>2. Bind the physical target</h3>
+```
+
+```julia
+control = Control(
+    :frequency,
+    frequency,
+    pulse,
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>3. Declare the gate</h3>
+```
+
+```julia
+gate_recipe = GateRecipe(
+    model_recipe;
+    controls=[control],
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+</div>
+```
+
 
 - A control replaces its target's full value; `offset` sets its baseline.
 - `duration=nothing` follows the last control endpoint; `duration=T` fixes it.
@@ -49,14 +184,90 @@ See [pulses](../user_guide/pulses.md) and
 `build(device, gate_recipe)` and `build(device, quantum_gate)` both return a
 `PreparedGate`; the latter uses the working `QuantumGate.recipe`.
 
-```mermaid
-flowchart TD
-    accTitle: Choose an output from a prepared gate
-    accDescr: Build a physical gate in its device context, evolve the PreparedGate, then retrieve projected gate matrices or the full-space unitary. Hamiltonian compilation for direct solvers is explained in the accompanying text.
-    build["build(device, gate_recipe)"] --> prepared["PreparedGate"]
-    prepared --> result["evolve(prepared)<br/>GateEvolution"]
-    result --> inspect["gate_matrix(result; states)<br/>ordered amplitudes and leakage<br/>unitary(result)<br/>full-input evolution only"]
+Continue the shared frequency gate. Build and evolve first, then inspect either
+output independently. This frequency excursion changes relative phases.
+
+```@raw html
+<div class="qd-code-flow">
 ```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>1. Prepare the gate</h3>
+```
+
+```julia
+prepared = build(
+    device, gate_recipe,
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>2. Propagate the full model space</h3>
+```
+
+```julia
+result = evolve(prepared)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<div class="qd-code-flow__branches">
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>A. Measure in energy-state order</h3>
+```
+
+```julia
+M = gate_matrix(
+    result;
+    states=[(0,), (1,)],
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>B. Retrieve the full-input propagator</h3>
+```
+
+```julia
+U = unitary(result)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+</div>
+```
+
+```@raw html
+</div>
+```
+
 
 Built-in `evolve` applies `2π` once and retains the full model space. Projecting a
 matrix changes the measurement basis, not the propagation space; entries retain
@@ -66,15 +277,10 @@ compiling a Hamiltonian in frequency units. Follow
 
 ## Fit a control and check the candidate
 
-```mermaid
-flowchart TD
-    accTitle: Turn a physical gate into a checked working gate
-    accDescr: Prepared gate, adjustable paths and an ordered target define a CalibrationProblem. Solving captures a CalibrationResult, validation returns a new checked result, and explicit adoption makes a QuantumGate.
-    inputs["PreparedGate + pulse paths<br/>ordered target matrix"] --> problem["CalibrationProblem"]
-    problem -->|solve| result["CalibrationResult<br/>candidate recipe and native solution"]
-    result -->|validate_calibration| checked["New CalibrationResult<br/>validation loss"]
-    checked --> adopt["QuantumGate(name, checked)<br/>working recipe and saved result"]
-```
+For a complete transverse-amplitude fit, follow the
+[calibration procedure](../user_guide/calibration.md). It defines the prepared
+gate, adjustable pulse paths and ordered target before solving, validating and
+explicitly adopting the candidate.
 
 Inspect `result.solution.retcode` and the explicit validation loss before
 adopting a candidate. Solving does not establish useful gate behavior by itself.

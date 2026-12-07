@@ -34,14 +34,150 @@ the reference Hamiltonian. It remains symbolic in the definition; compile it
 before calling the pulse. See [model reuse](../explanations/model_reuse.md) for
 using that baseline with another operating point.
 
-```mermaid
-flowchart TD
-    accTitle: Prepare physical controls
-    accDescr: A model recipe and controls form a gate recipe. Building it captures a prepared gate; compiling returns its Hamiltonian.
-    inputs["model_recipe + controls<br/>Control(name, target, pulse)"] --> gate["GateRecipe(model_recipe;<br/>controls)"]
-    gate --> prepared["build(device, gate_recipe)<br/>PreparedGate"]
-    prepared --> H["make_hamiltonian(prepared)<br/>QobjEvo or QuantumObject"]
+These cells restate the frequency-excursion example without its endpoint checks
+or output. Run the shared registration first, then both definition branches
+before preparing the gate.
+
+```@raw html
+<div class="qd-code-flow">
 ```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>1. Register the physical qubit</h3>
+```
+
+```julia
+using QuantumDevices
+device = QuantumDevice(
+    :frequency_excursion,
+)
+q = add_component!(
+    device,
+    make_qubit(
+        :q; frequency=1.0,
+    ),
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<div class="qd-code-flow__branches qd-code-flow__branches--join">
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>A. Select the reference model</h3>
+```
+
+```julia
+model_recipe = Recipe(
+    device, [q]; name=:idle,
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>B. Declare the frequency control</h3>
+```
+
+```julia
+frequency = q.variables["ν"]
+pulse = Pulse(
+    GaussianZero(
+        0.3; duration=2.0,
+    );
+    amplitude=0.1,
+    offset=frequency,
+)
+control = Control(
+    :frequency,
+    frequency,
+    pulse,
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+</div>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>2. Combine A and B in a gate definition</h3>
+```
+
+```julia
+gate_recipe = GateRecipe(
+    model_recipe;
+    controls=[control],
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>3. Capture the prepared gate</h3>
+```
+
+```julia
+prepared = build(
+    device, gate_recipe,
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>4. Compile its controlled Hamiltonian</h3>
+```
+
+```julia
+H = make_hamiltonian(
+    prepared,
+)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+</div>
+```
+
 
 ## Choose baselines and duration
 

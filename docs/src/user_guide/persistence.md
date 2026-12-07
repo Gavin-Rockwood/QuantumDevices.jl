@@ -5,14 +5,96 @@ session. This task assumes [gate recipes](gate_recipes.md); see
 [registration and detachment](gate_ownership.md) when sharing a model definition.
 The result is a verified folder bundle, not a new build or simulation.
 
-```mermaid
-flowchart TD
-    accTitle: Save and restore an object bundle
-    accDescr: Saving writes an object to a bundle folder. Loading reconstructs that object without running a simulation.
-    object["QuantumDevice or<br/>independent QuantumGate"] --> save["save(object; path)"]
-    save --> folder["Bundle folder<br/>returned absolute path"]
-    folder --> restored["load(path)<br/>restored object"]
+Run cell 1, then either or both independent branches. This standalone flow
+is an alternative to the executable examples below. Its fresh temporary parent
+avoids reusing an existing save destination. The branches write separate bundle
+roots and load from their own returned paths; loading reconstructs objects
+without a model build or evolution.
+
+```@raw html
+<div class="qd-code-flow">
 ```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>1. Create a registered gate and a temporary parent</h3>
+```
+
+```julia
+using QuantumDevices
+
+device = QuantumDevice(
+    :saved_device)
+q = add_component!(
+    device,
+    make_qubit(:q;
+        frequency=1.0))
+model_recipe = Recipe(
+    device, [q]; name=:idle)
+gate = QuantumGate(
+    :idle_half,
+    GateRecipe(model_recipe;
+        duration=0.5))
+add_gate!(
+    device, (:idle, :half),
+    gate)
+parent = mktempdir()
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<div class="qd-code-flow__arrow" aria-hidden="true">↓</div>
+```
+
+```@raw html
+<div class="qd-code-flow__branches">
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>A. Save and reload the device</h3>
+```
+
+```julia
+folder = save(device;
+    path=parent)
+restored =
+    load_device(folder)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+<section class="qd-code-flow__cell">
+<h3>B. Save and reload an independent gate</h3>
+```
+
+```julia
+independent = detach(
+    device, gate)
+gate_folder = save(
+    independent; path=parent)
+loaded_gate =
+    load(gate_folder)
+```
+
+```@raw html
+</section>
+```
+
+```@raw html
+</div>
+```
+
+```@raw html
+</div>
+```
+
 
 ## Save and reload a device
 

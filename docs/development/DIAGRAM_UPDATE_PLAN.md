@@ -1,12 +1,32 @@
 # Code-cell diagram update plan
 
-This is an implementation plan, not a diagram migration. The legacy control-map
-types have already been removed. The remaining audit finds **22 Mermaid blocks in
-15 authored pages**. Replace or consolidate those blocks using the accepted
-code-cell flows in [pulses](../src/user_guide/pulses.md) and
-[control maps](../src/user_guide/control_maps.md). No package API, dependency,
-physical model, solver choice, tutorial source or generated output changes are
-proposed. Preserve all existing edits.
+Implementation is complete: **22 original Mermaid blocks across 15 authored
+pages have been replaced or consolidated into 19 code-cell flows**. The accepted
+flows in [pulses](../src/user_guide/pulses.md) and
+[control maps](../src/user_guide/control_maps.md) remain unchanged, as do existing
+executable examples. No package API, dependency, physical model, solver choice,
+tutorial source or generated output was changed. Implementation and validation
+acceptance are complete within the calibration-execution limit below. A minimal
+workflow-guidance edit in `docs/src/development/contributing.md` accompanies the
+15 migrated pages, shared CSS and this status record.
+
+## Validation log
+
+- All 70 current flow cells parsed; 67 executed across all 15 migrated pages in
+  their documented setup and dependency order, with zero failures.
+- The three expensive calibration continuation cells received syntax checks
+  only; optimizer execution, candidate validation and adoption were not run.
+- Source-contract review and `git diff --check` passed. Existing executable
+  examples and accepted pulse/control-map flows were preserved.
+- The final normal Documenter build passed examples, doctests, cross-references
+  and the exported-docstring audit (`/tmp/qd-diagram-docs-build.log`). The final
+  Vite production build passed in 6.21 s (`/tmp/qd-diagram-vite-build.log`).
+- Automated browser checks passed all 90 cases: 15 pages × 360/768/1280 CSS px ×
+  light/dark themes at normal zoom. Structural checks, source-copy/clipboard,
+  font size, page overflow, internal code overflow and browser errors all had
+  zero failures (`/tmp/qd_diagram_browser_results.json`). Representative
+  screenshots received visual review; this is not a claim that every flow was
+  manually reviewed in every viewport and theme.
 
 ## Audited architecture and authoring contract
 
@@ -37,8 +57,10 @@ the caption/prose; do not add printed results or assertions to visual cells.
 
 ## Target files and layout
 
-Edit only the 15 authored pages inventoried below and, if needed,
-`docs/src/.vitepress/theme/style.css`. The accepted pulse/map flows stay intact.
+The migration covers the 15 authored pages inventoried below, shared rules in
+`docs/src/.vitepress/theme/style.css`, a minimal workflow-guidance edit in
+`docs/src/development/contributing.md`, and this status record. The accepted
+pulse/map flows stay intact.
 No navigation or new page is necessary. Do not edit `docs/build`, cached outputs,
 generated tutorials, package source or tests for this migration.
 
@@ -55,10 +77,10 @@ meaning survives without decorative connectors. DOM order matches reading order.
 Arrows are decorative (`aria-hidden="true"`); captions and numbered headings
 carry the relationship. Wrap Julia arguments rather than shrinking below 14px.
 
-## Complete inventory and proposed migration
+## Complete inventory and implemented migration
 
-Paths in this table are relative to `docs/src/`. Numbers identify current Mermaid
-blocks in source order, including ones proposed for consolidation. Calls are
+Paths in this table are relative to `docs/src/`. Numbers identify the original
+Mermaid blocks in source order, including those consolidated during implementation. Calls are
 cell contents/continuations, not new function definitions. Expected output means
 what the reader obtains, not an output block to put inside the diagram.
 
@@ -90,14 +112,14 @@ what the reader obtains, not an output block to put inside the diagram.
 All 22 original blocks are accounted for: workflow 4; quickstart 1; components 1;
 symbolics 1; recipes 2; gate recipes 1; devices 1; ownership 1; calibration 1;
 persistence 1; Floquet 3; state labeling 1; reuse 1; projection 1; tracking 2.
-The final number of flows is intentionally smaller after consolidation.
+The 19 implemented flows consolidate those original blocks; the workflow
+calibration graph now points to the canonical calibration procedure.
 
 ## Representative code-cell content
 
 These examples specify executable cell contents and dependencies, not new APIs.
-During implementation wrap each numbered cell with the accepted HTML/fence
-pattern; do not turn these into Mermaid labels. No execution has been performed
-for this plan.
+The authored pages use the accepted HTML/fence pattern rather than Mermaid
+labels. The validation log above records the implemented cells checked so far.
 
 For Floquet, cell 1 owns all setup:
 
@@ -149,7 +171,7 @@ do not confuse candidate permutation with a change of physical coordinates.
 ## Source contracts and validation evidence
 
 No functions are added or signatures changed. These existing boundaries constrain
-the proposed cells; read their current full signatures at implementation time.
+the implemented cells; their current signatures were checked against source.
 
 | Boundary / source | Inputs → outputs; callers, ownership and validation |
 | --- | --- |
@@ -196,7 +218,7 @@ preview can contain stale cached outputs and cannot establish numerical validity
 Do not run model builds, evolution, calibration, resonance scans, full tutorials
 or a site build merely to deliver this plan. Costly execution stays opt-in.
 
-For the eventual rendered review, inspect **every migrated flow** at 360, 768 and
+The rendered-review contract covers **every migrated flow** at 360, 768 and
 1280 CSS pixels, light and dark themes, at normal zoom, following the current
 documentation-style guide. A 200% zoom check is optional; if performed, record
 its actual method and results. Verify code
@@ -205,4 +227,6 @@ preserves syntax, no horizontal page overflow/clipping occurs, and fork/join
 connectors remain unambiguous. Check narrow DOM reading order and prose fallback.
 Log page, flow, width, theme and actual rendering/execution mode; do not claim an
 unperformed check. Finish link review and `git diff --check`. No API question
-currently blocks this plan; numerical and browser acceptance remain future work.
+currently blocks delivery. Completed automated checks and the scope of visual
+review are recorded in the validation log above; costly calibration execution
+remains outside this acceptance.
