@@ -1,5 +1,6 @@
 include("Recipe.jl")
 include("snapshot_storage.jl")
+include("parameter_values.jl")
 include("Leaf.jl")
 include("Combine.jl")
 include("CompositeRecipe.jl")

@@ -17,8 +17,8 @@ component = add_component!(device,
 flux = component.variables["flux"]
 recipe = Recipe(device, [component]; states=Dict(component => 0:3))
 model = build(device, recipe; parameters=Dict(flux => 0.2))
-pulse = Pulse(GaussianZero(1; duration=4); amplitude=0.03, offset=flux)
-gate = GateRecipe(recipe; controls=[Control(:flux, flux, pulse)])
+pulse = Pulse(GaussianZero(1; duration=4); amplitude=0.03, offset=0)
+gate = GateRecipe(recipe; controls=[Control(:flux, flux, pulse; relative=true)])
 hamiltonian = make_hamiltonian(model, gate)
 @assert check_endpoints(model, gate)
 size(hamiltonian(nothing, 2.0))
@@ -67,12 +67,12 @@ pulse = Pulse(
     GaussianZero(1;
         duration=4);
     amplitude=0.03,
-    offset=flux,
+    offset=0,
 )
 gate = GateRecipe(
     recipe;
     controls=[Control(
-        :flux, flux, pulse,
+        :flux, flux, pulse; relative=true,
     )],
 )
 ```
@@ -124,16 +124,21 @@ hamiltonian =
 - `QuantumGate` compilation uses its current working recipe. Previously prepared
   gates and historical calibration captures remain independent of later edits.
 
-## Offsets
+## Control baselines
 
-- Atomic `offset=flux` reads the captured reference value once, including sequence
-  gaps, child offsets and times outside the pulse. It never reads back the
-  runtime controlled value. Numeric offsets behave normally.
-- An unspecified operating-point assignment lets the same definition use another
-  compatible model's baseline. An explicit conflicting assignment is rejected.
-- Compile unresolved pulses before calling them. Symbolic offsets appear in
-  parameter discovery but cannot be numeric optimization coordinates.
-- `check_endpoints(model, gate)` uses the same resolved baseline and compatibility
+- `relative=true` (the default) adds the captured value of the control's target once
+  to the whole waveform, including sequence gaps, child offsets and times outside
+  the pulse. It never reads back the runtime controlled value. Explicit
+  `relative=false` replaces the full coefficient with the numeric waveform.
+- Pulse and sequence offsets are numeric. `relative=number` supplies an explicit
+  additive baseline. `relative=other` selects an atomic parameter from the captured
+  model; its exact full String or Symbol name uses the same `.parameters` lookup.
+- An unspecified operating-point assignment lets the same relative control use
+  another compatible model's baseline. An explicit conflicting assignment fails.
+- Mapped `ControlInput` controls accept `relative=false` or a finite real numeric
+  baseline in volts. They reject `true` and parameter selectors: physical reference
+  values do not define a voltage baseline for a nonlinear control map.
+- `check_endpoints(model, gate)` uses the same captured baseline and compatibility
   rules; it returns `true` or throws for a mismatch.
 
 ## [Gate terms and projection](@id Gate-terms-and-projection)

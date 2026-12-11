@@ -156,15 +156,16 @@ nothing #hide
 
 # ### Connect the pulses to flux parameters
 #
-# Each `Control` replaces one physical flux coefficient with its pulse value.
+# Each absolute `Control` replaces one physical flux coefficient with its pulse
+# value. Here both idle fluxes are zero, matching the numeric pulse offsets.
 # `GateRecipe` combines the idle model and controls; `build` captures the
 # reference basis and prepares the time-dependent Hamiltonian for evolution.
 # `check_endpoints` verifies that the controls return to the idle operating point.
 
 flux1 = q1.variables["flux"]
 fluxc = coupler.variables["flux"]
-q1_control = Control(:q1_flux, flux1, q1_flux)
-coupler_control = Control(:coupler_flux, fluxc, coupler_flux)
+q1_control = Control(:q1_flux, flux1, q1_flux; relative = false)
+coupler_control = Control(:coupler_flux, fluxc, coupler_flux; relative = false)
 exchange_recipe = GateRecipe(recipe; controls = [q1_control, coupler_control])
 prepared = build(device, exchange_recipe)
 @assert check_endpoints(prepared; atol = 1e-14)

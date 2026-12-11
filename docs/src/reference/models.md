@@ -75,8 +75,12 @@ for example `make_hamiltonian(model, ["flux_q1", "flux_c"])`.
 
 ## Parameter views
 
-- `recipe.parameters`, `model.parameters` and `model.recipe.parameters`: flat
-  full-name-to-effective-value snapshots; unresolved recipe inputs are `missing`.
-- `recipe.overrides`: editable symbolic assignments.
-- `model.resolved_parameters`: immutable symbol-keyed build values.
-- `device.parameters`: grouped value-and-location inventory.
+- `recipe.parameters`: read-only effective-value snapshot; unresolved inputs are
+  `missing`. `recipe.overrides` holds explicit editable symbolic assignments.
+- `model.parameters` and `model.recipe.parameters`: read-only captured numerical
+  values. Keys and iteration preserve atomic `Symbolics.Num` identities.
+- Parameter snapshots also accept exact full string names and their `Symbol`
+  forms; ambiguous names throw and short aliases are not guessed. `copy` returns
+  a mutable identity-keyed dictionary.
+- `device.parameters`: grouped value-and-location inventory across contexts.
+- Component `.parameters` tables retain their local string aliases.

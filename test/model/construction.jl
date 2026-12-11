@@ -8,7 +8,7 @@
     add_recipe!(d,:leaf,leaf)
     add_recipe!(d,:pair,Combine(inputs=[Input(:q,:leaf,[0,1])],interactions=[:shift]))
     @test build(d,Leaf(component=:q)).spectrum ≈ [-2,2]
-    @test build(d,:pair).resolved_parameters[p] == 3
+    @test build(d,:pair).parameters[p] == 3
     @test build(d,:pair).spectrum ≈ [-6,6]
     @test build(d,:pair;parameters=Dict(p=>4)).spectrum ≈ [-8,8]
     @test leaf.overrides[p] == 3
@@ -100,12 +100,12 @@ construction_embedding = QT.tensor(input_basis_map(first_leaf), input_basis_map(
 @test make_qubit(:labeled; label=:q).label == "q"
 @test get_hamiltonian(device, :coupled) isa Sym
 @test length(target_model.operators) == 6 # same local names, distinct owners
-@test target_model.resolved_parameters[qubit.variables["ν"]] == 5.4
-@test target_model.recipe.inputs[1].second.resolved_parameters[qubit.variables["ν"]] == 5.4
+@test target_model.parameters[qubit.variables["ν"]] == 5.4
+@test target_model.recipe.inputs[1].second.parameters[qubit.variables["ν"]] == 5.4
 @test qubit.parameters["ν"] == 5.0
 @test device.recipes[:q1_full].overrides[qubit.variables["ν"]] == 5.1
 @test build(device, :q1_full).spectrum ≈ [-2.55, 2.55]
-@test build(device, :coupled).resolved_parameters[qubit.variables["ν"]] == 5.3
+@test build(device, :coupled).parameters[qubit.variables["ν"]] == 5.3
 @test all(j -> states(target_model)[j] === target_model.states[j], 1:4)
 @test all(operator -> operator isa QT.QuantumObject, values(target_model.operators))
 @test input_basis_map(target_model) isa QT.QuantumObject
@@ -113,8 +113,8 @@ construction_embedding = QT.tensor(input_basis_map(first_leaf), input_basis_map(
 @test all(operator -> operator.dims == ([2,2], [2,2]), values(target_model.operators))
 
 @test idle_model.spectrum ≈ [-2.5, 2.5]
-@test uncoupled_model.resolved_parameters[coupling] == 0.0
-@test stronger_coupling_model.resolved_parameters[coupling] == 0.4
+@test uncoupled_model.parameters[coupling] == 0.0
+@test stronger_coupling_model.parameters[coupling] == 0.4
 @test projected_product ≈ QuantumDevices.spectrum_operator([1, 2])
 @test !isapprox(projected_product, product_of_projections)
 resonator_reference = (

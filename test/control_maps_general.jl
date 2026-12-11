@@ -83,12 +83,12 @@ end
     recipe = Recipe(device,[q];states=Dict(:q=>0:2))
     @test recipe.control_maps[:line] == map
     pulse = Pulse(Constant(;duration=.2);amplitude=.1,offset=.2,delay=.05)
-    gate = GateRecipe(recipe;controls=[Control(:voltage,ControlInput(:line,:voltage),pulse)])
+    gate = GateRecipe(recipe;controls=[Control(:voltage,ControlInput(:line,:voltage),pulse;relative=false)])
     prepared = build(device,gate)
     H = make_hamiltonian(prepared)
     # Voltage is .2 outside the pulse and .3 inside; outputs are absolute flux.
     directpulse = Pulse(Constant(;duration=.2);amplitude=.05,offset=.108,delay=.05)
-    direct = GateRecipe(recipe;controls=[Control(:flux,flux,directpulse)])
+    direct = GateRecipe(recipe;controls=[Control(:flux,flux,directpulse;relative=false)])
     directH = make_hamiltonian(prepared.model,direct)
     for t in (0.,.1,.4)
         @test H(t).data ≈ directH(t).data atol=1e-11
@@ -103,7 +103,7 @@ end
     @test (first_gate+equal_gate).model_recipe.control_maps[:line] == map
     bounded = ControlMap(:limited,PolynomialResponse([.02,.4,.2]);input=:voltage,output=flux,input_bounds=(0.,.25))
     bounded_recipe = Recipe(device,[q];states=Dict(:q=>0:2),control_maps=[bounded])
-    bounded_gate = GateRecipe(bounded_recipe;controls=[Control(:voltage,ControlInput(:limited,:voltage),pulse)])
+    bounded_gate = GateRecipe(bounded_recipe;controls=[Control(:voltage,ControlInput(:limited,:voltage),pulse;relative=false)])
     boundedH = make_hamiltonian(prepared.model,bounded_gate)
     @test boundedH(0.).data ≈ directH(0.).data
     @test_throws DomainError boundedH(.1)
@@ -121,13 +121,13 @@ end
     add_control_map!(cross_device,cross)
     combined = Recipe(cross_device,[a,b])
     p = Pulse(Constant(;duration=.1);amplitude=.1)
-    controls = [Control(:left,ControlInput(:cross,:left),p),Control(:right,ControlInput(:cross,:right),p)]
+    controls = [Control(:left,ControlInput(:cross,:left),p;relative=false),Control(:right,ControlInput(:cross,:right),p;relative=false)]
     cross_prepared = build(cross_device,GateRecipe(combined;controls))
     bindings = QD._compile_gate_bindings(cross_prepared.recipe,cross_prepared.parameters,())
     @test bindings[x](nothing,.05) ≈ .13
     @test bindings[y](nothing,.05) ≈ .15
     @test_throws ArgumentError build(cross_device,GateRecipe(combined;controls=controls[1:1]))
-    @test_throws ArgumentError GateRecipe(combined;controls=[controls[1],Control(:duplicate,ControlInput(:cross,:left),p)])
+    @test_throws ArgumentError GateRecipe(combined;controls=[controls[1],Control(:duplicate,ControlInput(:cross,:left),p;relative=false)])
     @test_throws ArgumentError make_hamiltonian(cross_prepared.model,GateRecipe(combined;controls=[controls;Control(:direct,x,p)]))
     @test_throws ArgumentError Recipe(cross_device,[a];control_maps=[cross])
 end

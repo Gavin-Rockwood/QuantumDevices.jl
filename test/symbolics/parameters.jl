@@ -65,7 +65,7 @@
     recipe = Recipe(device,[left,right];parameters=Dict(shared=>3.))
     add_interaction!(recipe,Interaction(:shift,shared*recipe.inputs.left.operators.z))
     model = build(device,recipe)
-    @test model.resolved_parameters[shared] == 3.
+    @test model.parameters[shared] == 3.
     @test model.spectrum ≈ [-9,-3,3,9]
     @test_throws ArgumentError build(device,recipe;parameters=Dict(shared=>NaN))
     @test_throws ArgumentError build(device,recipe;parameters=Dict(shared=>aliases["EC"]))

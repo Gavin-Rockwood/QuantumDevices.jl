@@ -21,7 +21,7 @@ function Base.show(io::IO, recipe::ResolvedRecipe)
     return print(
         io,
         ", resolved parameters=",
-        recipe.resolved_parameters,
+        recipe.parameters,
         ", inputs=",
         first.(recipe.inputs),
         ")",
@@ -134,7 +134,7 @@ function Base.show(io::IO, ::MIME"text/plain", recipe::ResolvedRecipe)
         recipe,
         [
             "ResolvedRecipe · components: " * coverage_description(recipe.definition),
-            "  resolved build values: " * parameter_values(recipe.resolved_parameters),
+            "  resolved build values: " * parameter_values(recipe.parameters),
             "  immediate input aliases: " * list_summary(io, first.(recipe.inputs); ordered = true),
             "  inspect .definition for declared overrides or graph(recipe) for upstream inputs",
         ],

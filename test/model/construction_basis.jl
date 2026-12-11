@@ -4,7 +4,7 @@
     r = add_component!(d,make_transmon(:r,.28,17.;dimension=7))
     leaf = build(d,Leaf(component=:q))
     generators = Dict(ref=>generator(5) for (ref,generator) in QuantumDevices.component_operator_generators(q))
-    rawH = evaluate(q.hamiltonian,leaf.resolved_parameters,generators)
+    rawH = evaluate(q.hamiltonian,leaf.parameters,generators)
     @test leaf.H ≈ rawH
     @test make_hamiltonian(leaf) ≈ rawH
     @test leaf.operators[OperatorRef(:q,:charge)] ≈ generators[OperatorRef(:q,:charge)]

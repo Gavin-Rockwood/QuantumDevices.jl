@@ -318,8 +318,8 @@ The optimizer has three coordinates and four physical outputs.
   operations, not physical defaults, runtime time or other field paths.
   Registered functions require their definitions/dependencies.
 - Initial values materialize an independent starting candidate and may differ
-  from nominal pulses. To optimize a symbolic physical offset, first supply a
-  concrete nominal offset.
+  from nominal pulses. Pulse offsets are numeric optimization coordinates; a
+  relative control keeps its captured reference baseline separate from that offset.
 - `coordinates`: optimizer order. `paths`: canonical outputs sorted in symbolic
   mode, not optimizer order/dimension. The immutable `parameterization` owns links.
 - Direct path mode keeps `coordinates == paths` in caller order. Discovery uses

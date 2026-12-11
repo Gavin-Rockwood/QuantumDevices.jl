@@ -7,7 +7,6 @@ function _compile_pulse(recipe,defaults)
     return function(t;kwargs...)
         _require_finite_real("time",t)
         if isempty(kwargs)
-            _require_resolved_pulse(recipe)
             return direct(nothing,t,t)
         end
         flat=Dict{String,Any}()
@@ -166,12 +165,6 @@ function _validate_resolved_shape(s,p,d)
     return nothing
 end
 _validate_resolved_envelope(e::EnvelopeSequence,p,d)=nothing
-function _resolve_reference_tree(r::PulseRecipe,tree,reference)
-    return merge(tree,(offset=_reference_offset(tree.offset,reference),))
-end
-function _resolve_reference_tree(r::PulseSequenceRecipe,tree,reference)
-    return merge(tree,(offset=_reference_offset(tree.offset,reference),pulses=map((child,v)->_resolve_reference_tree(child,v,reference),r.pulses,tree.pulses)))
-end
 _base_shape(s::Region)=_base_shape(s.shape)
 _base_shape(s)=s
 function _rebuild_only_parameter(object,keys)

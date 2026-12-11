@@ -8,9 +8,10 @@ leakage. This task assumes [model construction](models.md) and
 Use [gate recipes](gate_recipes.md) to prepare the physical definition,
 [pulses](pulses.md) to shape controls, [control maps](control_maps.md)
 to convert applied signals, and [calibration](calibration.md) to fit controls.
-The example below focuses on evolution and interpretation.
+The example below uses an idle gate with no applied controls to show evolution
+and interpretation.
 
-## [Evolve a relative phase](@id A-complete-X-rotation)
+## [Evolve an idle relative phase](@id A-complete-X-rotation)
 
 Free qubit evolution makes phase conventions visible: a superposition moves to
 its orthogonal partner even though Pauli-basis populations stay constant. With
@@ -56,7 +57,7 @@ matrices = [gate_matrix(result;states=basis_states,step=i).data for i in eachind
 ground = [abs2(M[1,1]) for M in matrices]
 excited = [abs2(M[2,1]) for M in matrices]
 fig = Figure(size=(700,320))
-ax = Axis(fig[1,1];xlabel="Time",ylabel="Population",title="Relative phase from free evolution")
+ax = Axis(fig[1,1];xlabel="Time",ylabel="Population",title="Relative phase from idle evolution")
 lines!(ax,result.times,ground;label="Initial state",color=:gray,linestyle=:dash)
 lines!(ax,result.times,excited;label="Target state",color=:purple)
 axislegend(ax; position=:lt)
@@ -64,7 +65,8 @@ ylims!(ax,0,1.05)
 fig
 ```
 
-The plot answers a population question for one input. A coherent gate also has
+The plot shows transfer between the superposition states `[plus, minus]` during
+idle evolution; energy-basis populations remain constant. A coherent gate also has
 to act correctly on superpositions, which constrains relative phases. The default
 `gate_infidelity(target,M)` includes leakage and those relative phases, while
 ignoring a common global phase. See [conventions](../explanations/conventions.md).
@@ -106,9 +108,11 @@ kets for a model with tracked physical labels.
 
 ## Delays, offsets and endpoints
 
-Controls replace a variable's full value, including its baseline. For a flux
-excursion choose the idle offset explicitly. An additional charge-drive variable
-can instead have a zero idle value assigned in the gate-owned model recipe.
+By default, `relative=true` adds the captured target value once to the whole
+numeric waveform, including offsets and sequence gaps. For a flux excursion,
+use a zero-offset waveform. Explicit `relative=false` replaces a variable's full
+value, including its numeric baseline. An additional charge-drive variable can have a
+zero reference value assigned in the gate-owned model recipe.
 
 Gate duration defaults to the latest delayed control endpoint. An explicit
 duration can include trailing idle time, but cannot cut a pulse short. Without

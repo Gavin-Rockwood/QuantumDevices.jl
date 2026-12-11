@@ -1,16 +1,17 @@
-@testset "cached model gates and reference offsets" begin
+@testset "cached model gates and relative controls" begin
     d = QuantumDevice(:cached_gate)
     q = add_component!(d,make_flux_tunable_transmon(:q,.25,18;d=.1,dimension=7))
     flux = q.variables["flux"]
     recipe = Recipe(d,[q];states=Dict(q=>0:2))
-    pulse = Pulse(GaussianZero(.3;duration=2);duration=2,amplitude=.04,delay=1,offset=flux)
-    gate = GateRecipe(recipe;controls=[Control(:flux,flux,pulse)])
-    @test isequal(gate.controls[1].pulse.offset,flux)
-    @test_throws ArgumentError pulse(0)
+    pulse = Pulse(GaussianZero(.3;duration=2);duration=2,amplitude=.04,delay=1,offset=0)
+    gate = GateRecipe(recipe;controls=[Control(:flux,flux,pulse;relative=true)])
+    @test gate.controls[1].pulse.offset==0
+    @test gate.controls[1].relative===true
+    @test pulse(0)==0
     @test_throws ArgumentError Pulse(Constant(;duration=1);duration=1,offset=flux+1)
     @test_throws ArgumentError Pulse(Constant(;duration=1);duration=1,amplitude=flux)
     @test_throws ArgumentError Pulse(Constant(;duration=flux);duration=flux)
-    @test isequal(calibration_parameters(pulse)["offset"][2],flux)
+    @test calibration_parameters(pulse)["offset"][2]==0
     for value in (.12,.23)
         model = build(d,recipe;parameters=Dict(flux=>value))
         prepared = build(d,gate;parameters=Dict(flux=>value))
@@ -21,7 +22,7 @@
         end
         @test check_endpoints(model,gate;atol=1e-14)
         @test check_endpoints(prepared;atol=1e-14)
-        @test isequal(gate.controls[1].pulse.offset,flux)
+        @test gate.controls[1].pulse.offset==0
         @test make_hamiltonian(model,draft(prepared.recipe))(nothing,1.5) ≈ actual(nothing,1.5)
         equivalent = Recipe(d,[q];states=Dict(q=>0:2),dressing_options=(thread_count=2,))
         equivalent_gate = GateRecipe(equivalent;controls=gate.controls)
@@ -48,33 +49,32 @@
         conflict = draft(recipe)
         conflict.overrides[flux] = .9
         @test_throws ArgumentError make_hamiltonian(model,GateRecipe(conflict;duration=1))
-        missing = Symbolics.variable(:missing_offset)
-        bad = GateRecipe(recipe;controls=[Control(:flux,flux,Pulse(Constant(;duration=1);duration=1,offset=missing))])
-        @test_throws ArgumentError make_hamiltonian(model,bad)
-        @test_throws ArgumentError build(d,bad;parameters=Dict(flux=>value))
-        sequence = PulseSequence(Pulse(Constant(;duration=1);duration=1,offset=flux,amplitude=0),
-            Pulse(Constant(;duration=1);duration=1,delay=2,offset=flux,amplitude=0);delay=1,offset=flux)
-        seqgate = GateRecipe(recipe;controls=[Control(:flux,flux,sequence)])
+        @test_throws ArgumentError Pulse(Constant(;duration=1);duration=1,offset=flux)
+        sequence = PulseSequence(Pulse(Constant(;duration=1);duration=1,offset=0,amplitude=0),
+            Pulse(Constant(;duration=1);duration=1,delay=2,offset=0,amplitude=0);delay=1,offset=0)
+        seqgate = GateRecipe(recipe;controls=[Control(:flux,flux,sequence;relative=true)])
         seq = make_hamiltonian(model,seqgate)
         for t in (0.,1.,2.,3.,4.,5.,6.)
             @test seq(nothing,t) ≈ make_hamiltonian(model)
         end
         @test check_endpoints(model,seqgate)
-        @test_throws ArgumentError CalibrationProblem(prepared,["flux/offset"],Matrix{ComplexF64}(I,3,3))
+        @test CalibrationProblem(prepared,["flux/offset"],Matrix{ComplexF64}(I,3,3)).paths==("flux/offset",)
         problem = CalibrationProblem(prepared,["flux/amplitude"],Matrix{ComplexF64}(I,3,3))
         candidate = QuantumDevices._update_gate_pulses(prepared.recipe,["flux/amplitude"=>.02])
-        @test isequal(candidate.controls[1].pulse.offset,flux)
+        @test candidate.controls[1].pulse.offset==0
+        @test candidate.controls[1].relative===true
         @test make_hamiltonian(model,candidate)(nothing,0) ≈ make_hamiltonian(model)
         mktempdir() do directory
             path = joinpath(directory,"pulse.jld2")
             save_pulse(path,sequence)
             restored = load_pulse(path)
-            @test isequal(restored.offset,flux)
-            @test isequal(restored.pulses[1].offset,flux)
+            @test restored.offset==0
+            @test restored.pulses[1].offset==0
             contextpath = joinpath(directory,"gate.jld2")
             QuantumDevices.JLD2.jldsave(contextpath;prepared)
             copy = QuantumDevices.JLD2.load(contextpath,"prepared")
-            @test isequal(copy.recipe.controls[1].pulse.offset,flux)
+            @test copy.recipe.controls[1].pulse.offset==0
+            @test copy.recipe.controls[1].relative===true
             @test make_hamiltonian(copy)(nothing,1.5) ≈ actual(nothing,1.5)
             @test make_hamiltonian(copy.model,copy.recipe)(nothing,1.5) ≈ actual(nothing,1.5)
         end
@@ -90,14 +90,12 @@
     @test_throws ArgumentError make_hamiltonian(model,GateRecipe(compatible;duration=1))
     different = Recipe(d,[q];states=Dict(q=>[0,2]))
     @test_throws ArgumentError make_hamiltonian(model,GateRecipe(different;duration=1))
-    # Baselines can name another model parameter; runtime replacement never feeds them.
+    # Other parameter baselines must be supplied as numerical pulse offsets.
     model = build(d,recipe;parameters=Dict(flux=>.2))
     other = q.variables["EC"]
-    cross = GateRecipe(recipe;controls=[Control(:flux,flux,Pulse(Constant(;duration=1);duration=1,amplitude=0,offset=other))])
-    @test make_hamiltonian(model,cross)(nothing,.5) ≈ make_hamiltonian(model,[flux])(Dict(flux=>(t->model.resolved_parameters[other])),.5)
-    complexmodel = build(d,recipe;parameters=Dict(flux=>.2+0im))
-    modulated = GateRecipe(recipe;controls=[Control(:flux,flux,Pulse(Constant(;duration=1),1.;duration=1,offset=flux))])
-    @test_throws ArgumentError make_hamiltonian(complexmodel,modulated)
+    cross = GateRecipe(recipe;controls=[Control(:flux,flux,Pulse(Constant(;duration=1);duration=1,amplitude=0,offset=model.parameters[other]);relative=false)])
+    @test make_hamiltonian(model,cross)(nothing,.5) ≈ make_hamiltonian(model,[flux])(Dict(flux=>(t->model.parameters[other])),.5)
+    @test_throws ArgumentError Pulse(Constant(;duration=1),1.;duration=1,offset=.2im)
 end
 
 @testset "reuse never invokes generators and preserves adjoints" begin

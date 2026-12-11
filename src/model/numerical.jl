@@ -125,8 +125,10 @@ conversion copies stored `model.H`, assembled and cleaned once at build. Custom
 threshold applies after scaling. Mutating caches does not rebuild the stored H;
 rebuild the model after changing captured reference data.
 
-Select free inputs by atomic Symbolics variable or full name from `model.variables`
-(for example `["flux_q1", "flux_c"]`). Each selector determines its runtime dictionary
+Select free inputs by atomic Symbolics identity or an unambiguous full name
+(String or Symbol, for example `["flux_q1", "flux_c"]`). Name selectors use the
+same lookup as `model.parameters`; identity selectors work even when printed names
+collide. Each selector determines its runtime dictionary
 key: a name reads `p["flux_q1"]`, while a symbolic selector reads `p[variable]`.
 Mixed selectors are supported; selecting the same input twice is an error.
 With `auto_time_dependence=true`, each selected entry is a function evaluated
@@ -162,20 +164,20 @@ function make_hamiltonian(
     remove_vacuum::Bool = false,
     herm_check = 1e-9,
 )
-    !(free_parameters isa Union{Num,AbstractString}) && applicable(iterate, free_parameters) ||
+    !(free_parameters isa Union{Num,AbstractString,Symbol}) && applicable(iterate, free_parameters) ||
         throw(ArgumentError("free_parameters must be a collection of Symbolics variables or full names"))
-    variables = model.variables
     free = Set{Num}()
     coefficient_bindings = Dict{Num,Function}()
     for parameter in free_parameters
-        variable = if parameter isa AbstractString
-            haskey(variables,parameter) || throw(ArgumentError(
-                "unknown model input name $(repr(parameter)); available names: $(join(sort!(collect(keys(variables))), ", "))"))
-            variables[parameter]
-        else
-            is_parameter(parameter) || throw(ArgumentError(
-                "free_parameters must contain atomic Symbolics variables or their full names"))
-            parameter
+        parameter isa Union{Num,AbstractString,Symbol} || throw(ArgumentError(
+            "free_parameters must contain atomic Symbolics variables or their full names"))
+        parameter isa Num && !is_parameter(parameter) && throw(ArgumentError(
+            "free_parameters must contain atomic Symbolics variables or their full names"))
+        variable = try
+            parameter_identity(model.parameters, parameter)
+        catch error
+            error isa KeyError || rethrow()
+            throw(ArgumentError("unknown model input $(repr(parameter))"))
         end
         variable in free && throw(ArgumentError(
             "duplicate free-parameter selectors for $variable; select each model input once"))
@@ -193,6 +195,6 @@ function make_hamiltonian(
         return remove_vacuum ? model.H - reference_vacuum_energy(model)*model_identity(model) : copy(model.H)
     end
     return compile_hamiltonian(physical_terms(model.hamiltonian),model.operator_products,
-        model.resolved_parameters,free,model_identity(model);scalar,herm_check,auto_time_dependence,coefficient_bindings,
+        model.parameters,free,model_identity(model);scalar,herm_check,auto_time_dependence,coefficient_bindings,
         energy_shift=remove_vacuum ? reference_vacuum_energy(model) : 0)
 end

@@ -1,7 +1,7 @@
 """
     GateRecipe(model_recipe; controls=[], terms=[], duration=nothing, metadata=(;))
 
-A physical gate definition with numerical pulses and optional model-reference offsets.
+A physical gate definition with numerical pulses and absolute or relative controls.
 An omitted duration follows the latest control endpoint; an explicit duration
 remains fixed, including when it initially equals that endpoint. Optimization
 variables and pulse links belong to CalibrationProblem.

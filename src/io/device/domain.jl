@@ -149,10 +149,21 @@ function _restore_domain(d, r, path)
     ))
     haskey(types, kind) || _ioerror(path, "unknown domain type $kind")
     expected = Set(String.(fieldnames(types[kind])))
+    if kind == "Control" && !haskey(d["fields"], "relative")
+        delete!(expected, "relative")
+        haskey(d["fields"], "mode") && push!(expected, "mode")
+    end
     kind == "TrackingResult" && delete!(expected, "_lookup")
     kind == "Interaction" && !haskey(d["fields"], "defaults") && delete!(expected, "defaults")
     Set(keys(d["fields"])) == expected || _ioerror(path, "domain field schema mismatch for $kind")
     f = (; (Symbol(k) => _decode_record(v, r, "$path/$k") for (k, v) in d["fields"])...)
+    if kind == "Control"
+        if haskey(f,:mode)
+            f.mode in (:absolute,:relative) || _ioerror(path,"unknown legacy control mode")
+        end
+        relative=get(f,:relative,get(f,:mode,:absolute)===:relative)
+        return Control(f.name,f.target,f.pulse;relative)
+    end
     kind == "Component" && return Component(
         f.name; variables = f.variables,
         parameters = f.parameters,

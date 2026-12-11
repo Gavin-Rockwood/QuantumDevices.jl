@@ -8,7 +8,7 @@ using YAML, SHA
     add_component!(device,q)
     recipe=Recipe(device,[q];initial_dims=Dict(q=>2),states=Dict(q=>0:1))
     add_recipe!(device,:model,recipe)
-    gate=QuantumGate(:X,GateRecipe(recipe;controls=[Control(:drive,q.variables["ν"],Pulse(RampedFlattop(.01;duration=.1);duration=.1,amplitude=.1,offset=1.))]))
+    gate=QuantumGate(:X,GateRecipe(recipe;controls=[Control(:drive,q.variables["ν"],Pulse(RampedFlattop(.01;duration=.1);duration=.1,amplitude=.1,offset=1.);relative=false)]))
     @test add_gate!(device,gate)===gate
     @test_throws ArgumentError add_gate!(device,gate)
     @test move_gate!(device,:X,(:X,:small))===gate

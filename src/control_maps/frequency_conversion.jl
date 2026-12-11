@@ -117,7 +117,7 @@ function _scan_transition_response(device,recipe,parameter,measure,flux_interval
     owners = collect_input_declarations(device,physical).owners
     _validate_control_map_outputs(ControlMap(:response_parameter, PolynomialResponse([0,1]);input=:voltage,output=parameter),_recipe_map_variables(device,owners))
     reference = build(device,physical;parameters)
-    held = Dict{Num,Number}(reference.resolved_parameters)
+    held = Dict{Num,Number}(reference.parameters)
     haskey(held,parameter) || throw(ArgumentError("swept parameter has no physical reference value"))
     response_at_flux = phi -> begin
         overrides = copy(held)

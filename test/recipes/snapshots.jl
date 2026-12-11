@@ -51,10 +51,10 @@
     old_spectrum = copy(model.spectrum)
     trial.overrides[q.variables["ν"]] = 8.0
     trial.states[:child][1] = 0
-    @test model.resolved_parameters[q.variables["ν"]]==6.
+    @test model.parameters[q.variables["ν"]]==6.
     @test model.recipe.definition.overrides[q.variables["ν"]]==6.
     @test model.spectrum==old_spectrum
-    @test_throws Exception (model.resolved_parameters[q.variables["ν"]]=99.)
+    @test_throws Exception (model.parameters[q.variables["ν"]]=99.)
     @test_throws Exception push!(model.recipe.inputs,:oops=>model.recipe)
     @test_throws ArgumentError add_recipe!(device,:target,Recipe(device,[q]))
     bad = Combine(inputs=[Input(:missing,:missing,[0])])

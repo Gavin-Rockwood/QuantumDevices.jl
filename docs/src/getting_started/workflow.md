@@ -19,8 +19,8 @@ q = add_component!(device, make_qubit(:q; frequency=1.0))
 model_recipe = Recipe(device, [q]; name=:idle)
 frequency = q.variables["ν"]
 pulse = Pulse(GaussianZero(0.3; duration=2.0);
-    amplitude=0.1, offset=frequency)
-control = Control(:frequency, frequency, pulse)
+    amplitude=0.1, offset=0)
+control = Control(:frequency, frequency, pulse; relative=true)
 gate_recipe = GateRecipe(model_recipe; controls=[control])
 ```
 
@@ -101,7 +101,8 @@ A pulse becomes a physical control when `Control` pairs it with a scalar target.
 `terms` optionally adds driven operator expressions to the reference Hamiltonian.
 
 With the shared setup above, these declaration cells show how the frequency
-pulse enters the gate. Run them in order. The full baseline is 1 GHz.
+pulse enters the gate. Run them in order. The captured reference frequency is
+1 GHz; `relative=true` adds it to the zero-offset waveform.
 
 ```@raw html
 <div class="qd-code-flow">
@@ -118,7 +119,7 @@ pulse = Pulse(
         0.3; duration=2.0,
     );
     amplitude=0.1,
-    offset=frequency,
+    offset=0,
 )
 ```
 
@@ -139,7 +140,8 @@ pulse = Pulse(
 control = Control(
     :frequency,
     frequency,
-    pulse,
+    pulse;
+    relative=true,
 )
 ```
 
@@ -172,7 +174,8 @@ gate_recipe = GateRecipe(
 ```
 
 
-- A control replaces its target's full value; `offset` sets its baseline.
+- Absolute controls replace the full target value; relative controls add the
+  captured target value once to the numeric waveform.
 - `duration=nothing` follows the last control endpoint; `duration=T` fixes it.
 - Extra terms drive evolution without changing the reference spectrum or labels.
 

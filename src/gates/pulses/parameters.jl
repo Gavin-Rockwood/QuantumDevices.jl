@@ -161,7 +161,7 @@ end
 parameters(x::_ShapePayload)=throw(ArgumentError("Normalized payload fields are internal; discover physical parameters on its Envelope"))
 _discovered_parameters(x) = _parameter_leaves!(Dict{String,Tuple}(), x, "")
 parameters(x::_PulseObject) = _discovered_parameters(x)
-"""Discover numeric candidates and symbolic offset references; excludes Boolean and sample-count configuration. Symbolic references are not numeric optimizer variables."""
+"""Discover numeric candidates; excludes Boolean and sample-count configuration."""
 function calibration_parameters(x::_PulseObject)
     return filter(_discovered_parameters(x)) do entry
         path, (_, value) = entry

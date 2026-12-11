@@ -40,19 +40,19 @@ import JLD2
     term = Interaction(:missing,missing*q.operators["z"])
     unresolved = Recipe(d,[q];interactions=[term],dressing=false)
     @test_throws ArgumentError build(d,unresolved)
-    @test build(d,unresolved;parameters=Dict(missing=>.2)).resolved_parameters[missing] == .2
-    @test build(d,Recipe(d,[q];interactions=[term],parameters=Dict(missing=>.3))).resolved_parameters[missing] == .3
+    @test build(d,unresolved;parameters=Dict(missing=>.2)).parameters[missing] == .2
+    @test build(d,Recipe(d,[q];interactions=[term],parameters=Dict(missing=>.3))).parameters[missing] == .3
     assigned = Recipe(d,[q];interactions=[Interaction(:assigned,g*q.operators["z"])],parameters=Dict(g=>9.))
-    @test build(d,assigned).resolved_parameters[g] == 9.
+    @test build(d,assigned).parameters[g] == 9.
     frequency = q.variables["ν"]
     component_override = Recipe(d,[q];interactions=[Interaction(:component_shift,
         frequency*q.operators["z"])],parameters=Dict(frequency=>9.))
-    @test build(d,component_override).resolved_parameters[frequency] == 9.
+    @test build(d,component_override).parameters[frequency] == 9.
     # A parent assignment overrides the stored upstream operating point.
     upstream = Recipe(d,[q];interactions=[Interaction(:upstream,missing*q.operators["z"])],parameters=Dict(missing=>.1))
     overridden = Recipe(d,[q];inputs=(child=upstream,),
         interactions=[Interaction(:parent,missing*q.operators["z"])],parameters=Dict(missing=>9.))
-    @test build(d,overridden).resolved_parameters[missing] == 9.
+    @test build(d,overridden).parameters[missing] == 9.
     add_recipe!(d,:saved_physical,grouped)
     saved = d.recipes[:saved_physical]
     editable = draft(saved)

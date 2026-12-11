@@ -86,5 +86,5 @@ end
     mixed=GateRecipe(endpoint;terms=[Interaction(:left_p,p*a.operators["x"]),
         Interaction(:right_p,p*b.operators["x"])],duration=1.)
     @test_throws ArgumentError build(d,mixed)
-    @test build(d,mixed;parameters=Dict(p=>.3)).resolved_parameters[p] == .3
+    @test build(d,mixed;parameters=Dict(p=>.3)).parameters[p] == .3
 end

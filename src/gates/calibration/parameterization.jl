@@ -20,11 +20,8 @@ function _check_calibration_symbols(prepared::PreparedGate,coordinates::Tuple)
     for expression in vcat([prepared.model.hamiltonian],prepared.terms)
         union!(physical,refs(expression,:param))
     end
-    for control in prepared.recipe.controls, (_,(_,value)) in calibration_parameters(control.pulse)
-        value isa Num && push!(physical,value)
-    end
     isempty(intersect(Set(coordinates),physical)) || throw(ArgumentError(
-        "optimization variables must be distinct from physical model, term and offset references"))
+        "optimization variables must be distinct from physical model and term parameters"))
     return nothing
 end
 

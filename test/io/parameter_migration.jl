@@ -26,7 +26,7 @@ using YAML, SHA
     restored=load_device(folder;migration_report=report)
     @test !hasproperty(restored,:explicit_parameters)
     @test restored.recipes[:model].overrides[g]==.12
-    @test build(restored,:model).resolved_parameters[g]==.12
+    @test build(restored,:model).parameters[g]==.12
     @test haskey(restored.parameters[string(g)],.12)
     @test !haskey(restored.variables,string(retired))
     @test any(item->item.variable==string(retired),report)
@@ -45,7 +45,7 @@ end
     base=Recipe(d,[q]);add_recipe!(d,:base,base)
     endpoint=draft(base);endpoint.overrides[A]=.1
     term=Interaction(:drive,A*q.operators["x"])
-    gate=GateRecipe(endpoint;terms=[term],controls=[Control(:drive,A,Pulse(Constant(;duration=.01);amplitude=.1))])
+    gate=GateRecipe(endpoint;terms=[term],controls=[Control(:drive,A,Pulse(Constant(;duration=.01);amplitude=.1);relative=false)])
     prepared=build(d,gate;parameters=Dict(A=>.4,ν=>5.4))
     problem=CalibrationProblem(prepared,["drive/amplitude"],Matrix{ComplexF64}(I,2,2);
         states=[(0,),(1,)],lb=[0.],ub=[1.])
@@ -86,7 +86,7 @@ end
     @test restored.parameters[A]==.4
     @test restored.parameters[ν]==5.4
     @test restored.recipe.model_recipe.overrides[A]==.4
-    @test restored.model.recipe.resolved_parameters[ν]==5.4
+    @test restored.model.recipe.parameters[ν]==5.4
     @test !hasproperty(restored.context,:explicit_parameters)
     named_gate=QD._decode_record(gates["named"],reader,"named")
     @test named_gate.model_recipe isa Recipe
@@ -97,12 +97,16 @@ end
     @test any(item->get(item,:reason,nothing)===:inactive_override,report)
     @test live.components[:q].parameters["ν"]==9.
     old_model=QD._decode_record(gates["model"],reader,"model")
-    @test old_model.recipe.resolved_parameters[ν]==5.4
-    @test !isequal(old_model.recipe.resolved_parameters[ν],live.components[:q].parameters["ν"])
+    @test old_model.recipe.parameters[ν]==5.4
+    @test old_model.parameters === old_model.recipe.parameters
+    @test old_model.parameters[string(ν)] == old_model.parameters[Symbol(string(ν))] == 5.4
+    @test !hasproperty(old_model, :resolved_parameters)
+    @test_throws MethodError setindex!(old_model.parameters, 99., ν)
+    @test !isequal(old_model.recipe.parameters[ν],live.components[:q].parameters["ν"])
     calibrated=QD._decode_record(gates["calibration"],reader,"calibration")
     @test calibrated.recipe.model_recipe.overrides[A]==.4
     @test calibrated.provenance.prepared.parameters[A]==.4
-    @test calibrated.provenance.prepared.model.recipe.resolved_parameters[ν]==5.4
+    @test calibrated.provenance.prepared.model.recipe.parameters[ν]==5.4
     @test CalibrationProblem(calibrated).initial_values==(.2,)
     @test make_hamiltonian(calibrated.provenance.prepared) isa QT.QobjEvo
 end
@@ -132,7 +136,7 @@ end
     reader=QD.RecordReader(records,writer.arrays,Dict(),Set(),Dict(),Dict())
     restored=QuantumDevice(QD._decode_record(definition,reader,"device"))
     @test restored.recipes[:model].overrides[coupling]==.13
-    @test build(restored,:model).resolved_parameters[coupling]==.13
+    @test build(restored,:model).parameters[coupling]==.13
     @test haskey(restored.parameters[string(coupling)],.13)
     @test !hasproperty(restored.interactions[:shift],:parameters)
     @test !hasproperty(only(restored.recipes[:model].interactions),:parameters)

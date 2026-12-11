@@ -77,7 +77,7 @@ function describe_graph(device, source, path = (); active = Any[])
     )
     nextactive = vcat(active, Any[source])
     details = String[]
-    parameters = resolved ? source.resolved_parameters : definition.overrides
+    parameters = resolved ? source.parameters : definition.overrides
     !isempty(parameters) && push!(
         details,
         (resolved ? "resolved build values: " : "declared overrides: ") *

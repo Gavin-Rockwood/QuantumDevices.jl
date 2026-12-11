@@ -27,7 +27,7 @@ add_interaction!(recipe,Interaction(:q1_q2,J12*n1*n2))
 
 # A full-value flux excursion: offset 0.20 is the idle operating point.
 flux_pulse = Pulse(GaussianZero(4.0;duration=20);duration=20,amplitude=0.08,offset=0.20,delay=2)
-flux_control = Control(:coupler_flux,ϕc,flux_pulse)
+flux_control = Control(:coupler_flux,ϕc,flux_pulse;relative=false)
 flux_gate = build(device,GateRecipe(recipe;controls=[flux_control],duration=24))
 H_flux = make_hamiltonian(flux_gate)
 H_flux(nothing,10.0)
@@ -37,7 +37,7 @@ check_endpoints(flux_gate;atol=1e-14) # Explicit, optional reference-endpoint ch
 # Extra terms are projected in the same reference basis, without rediagonalizing.
 Ω = Symbolics.variable(:microwave_amplitude)
 drive_recipe = draft(recipe)
-drive_recipe.parameters[Ω] = 0.0
+drive_recipe.overrides[Ω] = 0.0
 drive_term = Interaction(:q1_drive,Ω*drive_recipe.inputs.q1.operators.charge)
 microwave_pulse = Pulse(GaussianZero(4.0;duration=20),4.8;duration=20,amplitude=0.03,delay=2)
 drive_control = Control(:q1_microwave,Ω,microwave_pulse)
@@ -77,7 +77,7 @@ calibration_qubit = add_component!(calibration_device,make_qubit(:q;frequency=0.
 calibration_reference = Recipe(calibration_device,[calibration_qubit])
 drive_amplitude = Symbolics.variable(:drive_amplitude)
 calibration_model = draft(calibration_reference)
-calibration_model.parameters[drive_amplitude] = 0.0
+calibration_model.overrides[drive_amplitude] = 0.0
 calibration_term = Interaction(:drive,
     drive_amplitude*calibration_model.inputs.q.operators.x)
 working_gate = QuantumGate(:X,GateRecipe(calibration_model;

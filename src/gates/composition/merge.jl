@@ -95,7 +95,7 @@ function _gate_control_definitions(gate)
     for control in gate.controls
         if control.target isa Num
             haskey(definitions,control.target) && _gate_merge_error("physical control target $(control.target) is routed more than once")
-            definitions[control.target] = control.pulse.recipe
+            definitions[control.target] = (_control_relative_key(control.relative),control.pulse.recipe)
         else
             gate.model_recipe isa Symbol && _gate_merge_error("mapped controls on named endpoints require a concrete recipe")
             address = control.target
@@ -105,7 +105,8 @@ function _gate_control_definitions(gate)
             inputs = Tuple(begin
                 matches = [c for c in gate.controls if isequal(c.target,ControlInput(map.name,input))]
                 length(matches) == 1 || _gate_merge_error("map $(map.name) requires one control for input $input")
-                only(matches).pulse.recipe
+                control=only(matches)
+                (_control_relative_key(control.relative),control.pulse.recipe)
             end for input in map.inputs)
             for target in map.outputs
                 haskey(definitions,target) && !_gate_definition_equal(definitions[target],(map,inputs)) &&
@@ -157,7 +158,7 @@ function Base.:+(a::QuantumGate,b::QuantumGate)
         any(c -> isequal(c.target,control.target),controls) && continue
         name = _merge_local_name(control.name,names,gate.name)
         push!(names,name)
-        push!(controls,Control(name,control.target,deepcopy(control.pulse)))
+        push!(controls,Control(name,control.target,deepcopy(control.pulse);relative=control.relative))
     end
     terms = Interaction[]
     names = Set{Symbol}()

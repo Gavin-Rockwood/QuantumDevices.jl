@@ -17,7 +17,7 @@ struct GateEvolution{G,R,I,T,P,S}
     solver::S
 end
 
-function _gate_reference(model; parameters=model.resolved_parameters)
+function _gate_reference(model; parameters=model.parameters)
     source = model.eigensystem.tracking
     n = length(model.spectrum)
     # Capture actual eigenstates for label inputs, reference-energy diagnostics,

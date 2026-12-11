@@ -88,9 +88,14 @@ Keep construction dimensions distinct from retained eigenstate selections.
 
 Parameter representation depends on the boundary: component-local aliases are
 string-keyed maps, physical scalar identities are `Symbolics.Num`, and operators
-use `OperatorRef` with owner and local name. Resolved numerical parameter maps
-use scalar identities. Do not replace these identities with display strings or
-assume all parameter dictionaries have Symbol keys. Follow the existing resolver
+use `OperatorRef` with owner and local name. Recipe and model `.parameters` are read-only effective-value snapshots, with
+atomic scalar identities as canonical keys and iteration. Exact full string or
+Symbol names are accepted lookup aliases; short names are not inferred and
+ambiguous names fail. Unresolved recipe values may be `missing`; explicit
+definition assignments belong in an editable recipe's `.overrides`. Device
+`.parameters` remains a multi-context value-and-location inventory. Do not
+replace scalar identities with display strings or assume all parameter
+dictionaries have Symbol keys. Follow the existing resolver
 and parameter-path interfaces instead of inventing parsing rules.
 
 Device registries are editable. Captured recipe storage and `ResolvedRecipe`

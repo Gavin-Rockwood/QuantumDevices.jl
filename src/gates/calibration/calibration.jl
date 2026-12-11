@@ -87,7 +87,7 @@ end
 """Rebase pulse definitions onto an existing endpoint without rebuilding its basis."""
 function _calibration_model(prepared::PreparedGate, model::NumericalModel)
     definition = draft(model.recipe.definition)
-    merge!(definition.overrides,model.resolved_parameters)
+    merge!(definition.overrides,model.parameters)
     old = prepared.recipe.model_recipe
     empty!(definition.control_maps)
     merge!(definition.control_maps,old.control_maps)
@@ -101,7 +101,6 @@ function _calibration_model(prepared::PreparedGate, model::NumericalModel)
     expressions = vcat([model.hamiltonian],extra)
     required = union((refs(expression,:param) for expression in expressions)...)
     _prepare_control_routes(gate,values,required)
-    foreach(control -> _resolve_reference_tree(control.pulse.recipe,_parameter_tree(control.pulse.recipe),values),gate.controls)
     for expression in expressions, (word,_) in physical_terms(expression)
         haskey(model.operator_products,word) || throw(ArgumentError(
             "complete operator product $word is not cached in replacement model; rebuild that model with the gate terms"))

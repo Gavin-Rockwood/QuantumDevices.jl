@@ -217,10 +217,8 @@ function recipe_variables(recipe)
     return variables
 end
 function recipe_parameter_view(recipe)
-    variables = recipe_variables(recipe)
     resolution = resolve_recipe_inputs(recipe,Dict())
-    return Dict{String,Union{Missing,Number}}(
-        name=>resolution.values[variable] for (name,variable) in variables)
+    return ParameterValues(resolution.values)
 end
 
 function validate_recipe_input_defaults(recipe,components;recipes=Dict())

@@ -8,7 +8,7 @@ function _validate_stored_model(model,path)
     for operator in Iterators.flatten((values(model.operators),values(model.operator_products)))
         size(operator)==(n,n) && operator.dimensions==model.H.dimensions || _ioerror(path,"cached operator basis differs from stored H")
     end
-    validate_parameter_values(model.resolved_parameters)
+    validate_parameter_values(model.parameters)
     return model
 end
 function _validate_stored_prepared(prepared,path)
@@ -16,9 +16,6 @@ function _validate_stored_prepared(prepared,path)
     validate_parameter_values(prepared.parameters)
     for control in prepared.recipe.controls
         control.target isa ControlInput || haskey(prepared.parameters,control.target) || _ioerror(path,"control target has no captured physical value")
-        for (_,(_,value)) in calibration_parameters(control.pulse)
-            value isa Num && !issubset(Set(Symbolics.get_variables(value)),Set(keys(prepared.parameters))) && _ioerror(path,"offset references absent captured values")
-        end
     end
     required = union(refs(prepared.model.hamiltonian,:param),Set{Num}(v for expression in prepared.terms for v in refs(expression,:param)))
     _prepare_control_routes(prepared.recipe,prepared.parameters,required)

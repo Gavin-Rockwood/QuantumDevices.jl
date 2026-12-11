@@ -26,6 +26,7 @@ function _pulse_record(x::_PulseObject)
 end
 function _restore_pulse_fields(id,version,f::NamedTuple)
     version in (1,2,3) || throw(ArgumentError("Unsupported pulse record version"))
+    haskey(f,:offset) && f.offset isa Num && throw(ArgumentError("legacy symbolic pulse offset $(f.offset) cannot be loaded without changing its semantics; replace a target-reference offset with numeric offset=0 and Control(...; relative=true), or supply other baselines numerically"))
     if version==1 && haskey(_V1_SHAPES,id)
         kind=_V1_SHAPES[id]
         T=_LEGACY_SHAPE_TYPES[kind]

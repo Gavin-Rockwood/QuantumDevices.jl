@@ -74,8 +74,8 @@ Continue the example to rebuild at qubit frequency 1.1 GHz:
 
 ```@example models
 updated = build(qdevice, recipe; parameters=Dict(q.variables["ν"]=>1.1))
-@assert model.parameters[string(q.variables["ν"])] == 1.0
-@assert updated.parameters[string(q.variables["ν"])] == 1.1
+@assert model.parameters[q.variables["ν"]] == 1.0
+@assert updated.parameters[q.variables["ν"]] == 1.1
 collect(updated.spectrum)
 ```
 

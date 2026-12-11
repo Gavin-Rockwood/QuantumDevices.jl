@@ -18,10 +18,10 @@ import JLD2
     @test :variables in propertynames(d)
     recipe=Combine(inputs=[Input(:q,Leaf(component=:q),[0,1])],interactions=[:coupling])
     @test_throws ArgumentError build(d,recipe)
-    @test build(d,recipe;parameters=Dict(x=>0.2)).resolved_parameters[x]==0.2
+    @test build(d,recipe;parameters=Dict(x=>0.2)).parameters[x]==0.2
     recipe.overrides[x]=0.3
     add_recipe!(d,:working,recipe)
-    @test build(d,:working).resolved_parameters[x]==0.3
+    @test build(d,:working).parameters[x]==0.3
     @test only(d.parameters["x"][0.3]) == (source=:recipe,path=(:working,),node=())
     @test !haskey(d.parameters,"y")
     @test_throws ArgumentError build(d,recipe;parameters=Dict(y=>1.))
@@ -68,18 +68,18 @@ end
     branch=Combine(inputs=[Input(:right,Leaf(component=:right),[0,1])],interactions=[b],parameters=Dict(shared=>2.))
     conflicting=Combine(inputs=[Input(:left,upstream,[0,1]),Input(:right,branch,[0,1])])
     @test_throws ArgumentError build(device,conflicting)
-    @test build(device,conflicting;parameters=Dict(shared=>9.)).resolved_parameters[shared]==9.
+    @test build(device,conflicting;parameters=Dict(shared=>9.)).parameters[shared]==9.
     add_recipe!(device,:kept,upstream)
     original=device.recipes[:kept]
     @test_throws ArgumentError replace_recipe!(device,:kept,conflicting)
     @test device.recipes[:kept]===original
     @test haskey(device.parameters["shared"],1.)
-    @test build(device,:kept).resolved_parameters[shared]==1.
+    @test build(device,:kept).parameters[shared]==1.
     @test_throws Exception (device.recipes[:kept].overrides[shared]=4.)
     editable=draft(device.recipes[:kept])
     editable.overrides[shared]=3.
-    @test build(device,editable).resolved_parameters[shared]==3.
-    @test build(device,:kept).resolved_parameters[shared]==1.
+    @test build(device,editable).parameters[shared]==3.
+    @test build(device,:kept).parameters[shared]==1.
 end
 
 @testset "saved gate declaration roundtrip" begin
@@ -119,7 +119,7 @@ end
     end
     recipe.overrides[first_missing]=1.
     recipe.overrides[second_missing]=2.
-    @test build(device,recipe;parameters=Dict(first_missing=>4.)).resolved_parameters[first_missing]==4.
+    @test build(device,recipe;parameters=Dict(first_missing=>4.)).parameters[first_missing]==4.
 end
 
 @testset "device variable and usage snapshots" begin
@@ -173,10 +173,10 @@ end
     registered.defaults[coupling] = 0.8
     source.defaults[coupling] = 0.9
     @test device.defaults["coupling"] == 0.8
-    @test build(device,recipe).resolved_parameters[coupling] == 0.2
+    @test build(device,recipe).parameters[coupling] == 0.2
     recipe.overrides[coupling] = 0.3
-    @test build(device,recipe).resolved_parameters[coupling] == 0.3
-    @test build(device,recipe;parameters=Dict(coupling=>0.4)).resolved_parameters[coupling] == 0.4
+    @test build(device,recipe).parameters[coupling] == 0.3
+    @test build(device,recipe;parameters=Dict(coupling=>0.4)).parameters[coupling] == 0.4
     add_recipe!(device,:captured,recipe)
     mktempdir() do directory
         path = joinpath(directory,"defaults.qdevice")
@@ -184,7 +184,7 @@ end
         loaded = load_device(path)
         @test isequal(loaded.defaults,device.defaults)
         @test only(loaded.recipes[:captured].interactions).defaults[coupling] == 0.2
-        @test build(loaded,:captured).resolved_parameters[coupling] == 0.3
+        @test build(loaded,:captured).parameters[coupling] == 0.3
     end
 end
 
@@ -215,8 +215,8 @@ end
         resolution = QuantumDevices.resolve_recipe_inputs(recipe,device.components)
         @test isempty(resolution.missing)
         @test resolution.values[shared_coupling] == 0.2
-        @test build(device,recipe).resolved_parameters[shared_coupling] == 0.2
-        @test build(device,recipe;parameters=Dict(shared_coupling=>0.4)).resolved_parameters[shared_coupling] == 0.4
+        @test build(device,recipe).parameters[shared_coupling] == 0.2
+        @test build(device,recipe;parameters=Dict(shared_coupling=>0.4)).parameters[shared_coupling] == 0.4
     end
     conflict = Interaction(:conflict,shared_coupling*q.operators["z"],Dict(shared_coupling=>0.3))
     @test_throws ArgumentError build(device,Recipe(device,[q];interactions=[assigned,conflict]))
@@ -237,9 +237,9 @@ end
     recipe = Recipe(device,[q];interactions=[use])
     @test only(recipe.interactions).defaults[registry_input] == device.defaults[string(registry_input)]
     declaration.defaults[registry_input] = 0.75
-    @test build(device,recipe).resolved_parameters[registry_input] == 0.25
-    @test build(device,draft(recipe)).resolved_parameters[registry_input] == 0.25
-    @test build(device,recipe;parameters=Dict(registry_input=>0.5)).resolved_parameters[registry_input] == 0.5
+    @test build(device,recipe).parameters[registry_input] == 0.25
+    @test build(device,draft(recipe)).parameters[registry_input] == 0.25
+    @test build(device,recipe;parameters=Dict(registry_input=>0.5)).parameters[registry_input] == 0.5
     missing_recipe = Recipe(device,[q];interactions=[Interaction(:missing,captured_missing*q.operators["z"])])
     add_interaction!(device,Interaction(:later,captured_missing*q.operators["z"],Dict(captured_missing=>0.1)))
     @test ismissing(only(draft(missing_recipe).interactions).defaults[captured_missing])

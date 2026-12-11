@@ -10,7 +10,7 @@
     restored=load_device(folder)
     @test restored.components[:q].parameters["ν"]==9.
     @test restored.recipes[:base].parameters[string(ν)]==5.
-    @test build(restored,:base).resolved_parameters[ν]==5.
+    @test build(restored,:base).parameters[ν]==5.
 
     # Verified old records lack the leaf field. Reused recipe IDs are bound
     # independently under the current and historical component contexts.

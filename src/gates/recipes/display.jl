@@ -34,7 +34,6 @@ end
 
 function _pulse_display_rows(io::IO,pulse::Union{AbstractPulse,AbstractPulseRecipe}; depth::Int=0)
     scalar(value) = _gate_display_text(io,value;width=32)
-    offset(value) = value isa Num ? "reference: "*scalar(value) : scalar(value)
     rows = hasproperty(pulse,:delay) && hasproperty(pulse,:duration) ?
         ["Delay: $(scalar(pulse.delay))   Duration: $(scalar(pulse.duration))"] :
         ["Timing: stored delay/duration unavailable"]
@@ -45,7 +44,7 @@ function _pulse_display_rows(io::IO,pulse::Union{AbstractPulse,AbstractPulseReci
             envelope isa EnvelopeSequence ? "EnvelopeSequence ($(length(envelope.segments)) segments)" :
             _gate_display_text(io,envelope isa PhysicalEnvelope ? nameof(typeof(envelope.source)) : nameof(typeof(envelope));width=48)
         pushfirst!(rows,"Shape: $shape")
-        push!(rows,"Amplitude: $(scalar(pulse.amplitude))   Offset: $(offset(pulse.offset))")
+        push!(rows,"Amplitude: $(scalar(pulse.amplitude))   Offset: $(scalar(pulse.offset))")
         if envelope isa Envelope{<:RampedFlattop}
             push!(rows,"Rise: $(scalar(envelope.rise_time))   Fall: $(scalar(envelope.fall_time))")
         end
@@ -55,7 +54,7 @@ function _pulse_display_rows(io::IO,pulse::Union{AbstractPulse,AbstractPulseReci
         end
     elseif pulse isa PulseSequenceRecipe
         pushfirst!(rows,"Shape: PulseSequence ($(length(pulse.pulses)) children)")
-        push!(rows,"Offset: $(offset(pulse.offset))")
+        push!(rows,"Offset: $(scalar(pulse.offset))")
         if depth==0
             count = _gate_display_count(io,length(pulse.pulses);cap=3)
             for index in 1:count
@@ -79,7 +78,8 @@ function _gate_control_rows(io::IO,controls)
         control = controls[index]
         name = _gate_display_text(io,control.name;width=32)
         target = _gate_display_text(io,control.target;width=48)
-        push!(rows,"", "  $name → $target")
+        description = control.relative === true ? "relative" : control.relative === false ? "absolute" : "baseline=$(repr(control.relative))"
+        push!(rows,"", "  $name → $target ($description)")
         append!(rows,["    "*row for row in _pulse_display_rows(io,control.pulse)])
     end
     length(controls)>count && push!(rows,"", "  … ($(length(controls)-count) more controls)")

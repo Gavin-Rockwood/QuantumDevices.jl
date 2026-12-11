@@ -51,10 +51,9 @@ function Base.getproperty(recipe::Recipe, name::Symbol)
 end
 function Base.getproperty(recipe::ResolvedRecipe, name::Symbol)
     name === :name && return getfield(recipe,:definition).name
-    name === :parameters && return recipe_parameter_view(recipe)
+    name === :parameters && return getfield(recipe,:parameters)
     name === :variables && return recipe_variables(recipe)
-    name === :resolved_parameters && return getfield(recipe,:parameters)
     return getfield(recipe,name)
 end
 Base.propertynames(recipe::Recipe, private::Bool=false) = (fieldnames(typeof(recipe))..., :variables, :overrides, :hash)
-Base.propertynames(recipe::ResolvedRecipe, private::Bool=false) = (fieldnames(typeof(recipe))..., :variables, :resolved_parameters, :name)
+Base.propertynames(recipe::ResolvedRecipe, private::Bool=false) = (fieldnames(typeof(recipe))..., :variables, :name)

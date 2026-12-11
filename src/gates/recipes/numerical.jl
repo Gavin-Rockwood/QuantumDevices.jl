@@ -51,17 +51,17 @@ function _runtime_gate_paths(gate,paths)
     end
     return Tuple(canonical)
 end
-function _compiled_control_waveform(control,values,selected)
-    recipe = _resolve_pulse(control.pulse.recipe,values)
+function _compiled_control_waveform(control,values,selected;baseline=_control_baseline(control,values))
+    recipe = control.pulse.recipe
     waveform = _compile_waveform(recipe,selected;base=string(control.name))
-    return (p,t) -> waveform(p,t,t)
+    return (p,t) -> baseline + waveform(p,t,t)
 end
 function _compile_gate_bindings(gate,values,paths;required=Set(keys(values)))
     selected = _runtime_gate_paths(gate,paths)
     routes = _prepare_control_routes(gate,values,required)
-    bindings = Dict{Num,Any}(c.target => _compiled_control_waveform(c,values,selected) for c in routes.direct)
+    bindings = Dict{Num,Any}(c.target => _compiled_control_waveform(c,values,selected;baseline=routes.baselines[c.name]) for c in routes.direct)
     for (map,controls) in routes.groups
-        waveforms = Tuple(_compiled_control_waveform(c,values,selected) for c in controls)
+        waveforms = Tuple(_compiled_control_waveform(c,values,selected;baseline=routes.baselines[c.name]) for c in controls)
         for (row,output) in enumerate(map.outputs)
             bindings[output] = _compile_control_map_row(map,row,waveforms)
         end
@@ -81,7 +81,7 @@ function _prepare_gate_runtime(gate,reference,paths,params;canonical=nothing,def
     params===nothing || all(k -> k in selected,keys(params)) || throw(ArgumentError("unknown runtime pulse parameter key"))
     resolved=map(Tuple(enumerate(gate.controls))) do (i,control)
         r=control.pulse.recipe
-        defaults=isnothing(default_trees) ? _resolve_reference_tree(r,_parameter_tree(r),reference) : default_trees[i]
+        defaults=isnothing(default_trees) ? _parameter_tree(r) : default_trees[i]
         _resolve_physical_parameters(r,defaults,runtime;base=string(control.name))
     end
     for (control,tree) in zip(gate.controls,resolved)
@@ -97,7 +97,7 @@ function _effective_runtime_recipe(gate,resolved)
     controls=map(zip(gate.controls,resolved)) do (control,tree)
         entries=_numeric_parameter_dict(tree)
         changes=[(_path_keys(path),value) for (path,value) in entries if !_derived_pulse_path(control.pulse,split(path,'/')) && !_structural_pulse_parameter(control.pulse,split(path,'/'))]
-        Control(control.name,control.target,Pulse(_pulse_update_tree(control.pulse.recipe,changes)))
+        Control(control.name,control.target,Pulse(_pulse_update_tree(control.pulse.recipe,changes));relative=control.relative)
     end
     return _physical_gate(gate.model_recipe,controls,gate.terms,gate.duration,gate.duration_policy,gate.metadata)
 end
@@ -106,7 +106,7 @@ function _compile_gate_preparation(gate,reference,paths)
     canonical=_runtime_gate_paths(gate,paths)
     default_trees=map(gate.controls) do control
         r=control.pulse.recipe
-        _resolve_reference_tree(r,_parameter_tree(r),reference)
+        _parameter_tree(r)
     end
     return params -> _prepare_gate_runtime(gate,reference,canonical,params;canonical,default_trees)
 end

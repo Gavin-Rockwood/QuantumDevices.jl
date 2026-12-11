@@ -64,10 +64,10 @@ end
                 @test callable(nothing,.2) ≈ 0*operator
             end
         end
-        pulse = Pulse(GaussianZero(.3;duration=1);duration=1,amplitude=.3,offset=x)
-        gate = GateRecipe(definition;controls=[Control(:x,x,pulse)])
+        pulse = Pulse(GaussianZero(.3;duration=1);duration=1,amplitude=.3,offset=0)
+        gate = GateRecipe(definition;controls=[Control(:x,x,pulse;relative=true)])
         prepared = PreparedGate(gate,model,Sym[],parameters,(;))
-        resolvedpulse = QuantumDevices._resolve_pulse(pulse,model.resolved_parameters)
+        resolvedpulse = t -> model.parameters[x]+pulse(t)
         working = QuantumGate(:scalar_gate,gate)
         for scalar in (0,2pi,2+3im)
             compiled = make_hamiltonian(prepared;scalar,herm_check=0)
@@ -93,7 +93,7 @@ end
     products[product_adjoint] = operator'
     before[product_adjoint] = copy(operator'.data)
     gate = GateRecipe(definition;terms=[Interaction(:scaled_term,term+term')],
-        controls=[Control(:x,x,Pulse(Constant(;duration=1);duration=1,amplitude=.3,offset=x))])
+        controls=[Control(:x,x,Pulse(Constant(;duration=1);duration=1,amplitude=.3,offset=0);relative=true)])
     extra = Sym[QuantumDevices.physical_expression(only(gate.terms).expression)]
     prepared = PreparedGate(gate,model,extra,parameters,(;))
     for scalar in (0,2pi,2+3im)

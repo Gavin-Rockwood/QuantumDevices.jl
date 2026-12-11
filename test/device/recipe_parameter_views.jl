@@ -4,14 +4,14 @@
     ν=q.variables["ν"]
     recipe=Recipe(d,[q])
     @test recipe.variables[string(ν)] === ν
-    @test Set(keys(recipe.variables))==Set(keys(recipe.parameters))
+    @test Set(values(recipe.variables))==Set(keys(recipe.parameters))
     @test recipe.parameters[string(ν)]==5.
-    @test recipe.parameters isa Dict{String,Union{Missing,Number}}
+    @test recipe.parameters isa AbstractDict{Symbolics.Num,Number}
     q.parameters["ν"]=6.
     @test recipe.parameters[string(ν)]==5.
     model=build(d,recipe)
-    @test model.resolved_parameters[ν]==5.
-    @test model.recipe.resolved_parameters[ν]==5.
+    @test model.parameters[ν]==5.
+    @test model.recipe.parameters[ν]==5.
     @test isequal(model.variables,model.recipe.variables)
     @test isequal(model.variables,recipe.variables)
     @test model.parameters==model.recipe.parameters
@@ -32,9 +32,29 @@
     @test build(d,recipe;parameters=Dict(ν=>7.)).parameters[string(ν)]==7.
     recipe.overrides[ν]=5.5
     @test recipe.parameters[string(ν)]==5.5
-    @test model.resolved_parameters[ν]==5.
-    copy=recipe.parameters
-    copy[string(ν)]=100.;empty!(copy)
+    @test model.parameters[ν]==5.
+    @test model.parameters === model.recipe.parameters
+    @test !hasproperty(model, :resolved_parameters)
+    @test !hasproperty(model.recipe, :resolved_parameters)
+    @test_throws ErrorException model.resolved_parameters
+    @test_throws ErrorException model.recipe.resolved_parameters
+    @test model.parameters[ν] == model.parameters[Symbol(string(ν))] == 5.
+    @test QuantumDevices.scalar_parameter_values(model.parameters) === getfield(model.parameters, :_values)
+    operators=Dict(OperatorRef(:q,:z)=>QT.sigmaz())
+    @test evaluate(model.hamiltonian,model.parameters,operators) ≈ evaluate(model.hamiltonian,Dict(model.parameters),operators)
+    @test length(model.parameters) == 1
+    @test repr(model.parameters) == repr(Dict{Symbolics.Num,Number}(ν=>5.))
+    symbolic_name=make_hamiltonian(model,[Symbol(string(ν))];auto_time_dependence=false)
+    @test symbolic_name(Dict(Symbol(string(ν))=>5.25),0.) ≈ symbolic_hamiltonian(runtime,0.)
+    @test haskey(model.parameters, ν) && haskey(model.parameters, string(ν))
+    @test get(model.parameters, "absent", nothing) === nothing
+    @test_throws MethodError setindex!(model.parameters, 100., ν)
+    @test_throws MethodError setindex!(recipe.parameters, 100., string(ν))
+    detached=copy(recipe.parameters)
+    detached[ν]=100.;empty!(detached)
+    backing=model.parameters._values
+    backing[ν]=100.
+    @test model.parameters[ν]==5.
     @test recipe.parameters[string(ν)]==5.5
     saved=add_recipe!(d,:saved,recipe)
     @test_throws MethodError setindex!(d.recipes[:saved].overrides,8.,ν)
@@ -45,7 +65,7 @@
     unbound=Leaf(component=:q)
     @test_throws ArgumentError unbound.variables
     @test_throws ArgumentError unbound.parameters
-    @test build(d,unbound).resolved_parameters[ν]==6.
+    @test build(d,unbound).parameters[ν]==6.
     # A known empty declaration set is distinct from an unbound leaf.
     empty_leaf=Leaf(component=:empty,input_defaults=QuantumDevices.RecipeMap(Dict{Symbolics.Num,Number}()))
     @test isempty(empty_leaf.variables)
@@ -53,7 +73,7 @@
     g=Symbolics.variable(:mixed_runtime_g)
     unresolved=Recipe(d,[q];interactions=[Interaction(:shift,g*q.operators["z"])])
     @test ismissing(unresolved.parameters[string(g)])
-    @test Set(keys(unresolved.parameters))==Set(keys(unresolved.variables))
+    @test Set(keys(unresolved.parameters))==Set(values(unresolved.variables))
     coupled=build(d,Recipe(d,[q];interactions=[Interaction(:shift,g*q.operators["z"])],parameters=Dict(g=>.1)))
     @test coupled.parameters[string(g)]==.1
     mixed_static=make_hamiltonian(coupled,[string(ν),g];auto_time_dependence=false)
@@ -72,4 +92,32 @@
     @test_throws ArgumentError conflicting.parameters
     q.variables["ν"]=Symbolics.variable(:changed_input)
     @test_throws ArgumentError build(d,recipe)
+end
+
+@testset "parameter identity storage and name ambiguity" begin
+    first = Symbolics.variable(:same_input; T=Real)
+    second = Symbolics.variable(:same_input; T=Float64)
+    @test string(first) == string(second)
+    @test !isequal(first, second)
+    source = Dict(first=>1., second=>2.)
+    parameters = QuantumDevices.ParameterValues(source)
+    source[first] = 9.
+    @test length(parameters) == 2
+    @test Set(keys(parameters)) == Set([first, second])
+    @test parameters[first] == 1.
+    @test parameters[second] == 2.
+    @test_throws ArgumentError parameters["same_input"]
+    @test_throws ArgumentError parameters[:same_input]
+    @test_throws ArgumentError haskey(parameters, "same_input")
+    @test_throws ArgumentError get(parameters, "same_input", 0.)
+    @test typeof(parameters) == typeof(QuantumDevices.ParameterValues(Dict(first=>1.)))
+    empty!(parameters._names)
+    empty!(parameters._ambiguous)
+    @test_throws ArgumentError parameters["same_input"]
+    @test QuantumDevices.parameter_identity(parameters, first) === first
+    @test QuantumDevices.parameter_identity(parameters, second) === second
+    @test merge(parameters, Dict(first=>3.))[first] == 3.
+    unresolved = QuantumDevices.ParameterValues(Dict(first=>missing))
+    @test ismissing(unresolved[first])
+    @test ismissing(unresolved["same_input"])
 end

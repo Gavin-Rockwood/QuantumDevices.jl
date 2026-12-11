@@ -30,7 +30,7 @@ struct PulseRecipe{E,C,A,O,L} <: AbstractPulseRecipe
         c isa Union{Nothing,ConstantFrequency} || throw(ArgumentError("Invalid carrier"))
         if c !== nothing
             _require_finite_real("amplitude", a)
-            o isa Num || _require_finite_real("offset", o)
+            _require_finite_real("offset", o)
         end
         e = _snapshot_pulse_value(_stretch_envelope(e,d))
         validate_envelope(e, d)

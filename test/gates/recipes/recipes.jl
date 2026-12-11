@@ -4,7 +4,7 @@
     flux = transmon.variables["flux"]
     recipe = Recipe(device, [transmon]; states=Dict(transmon=>0:3), parameters=Dict(flux=>0.2))
     pulse = Pulse(GaussianZero(1;duration=4); duration=4, amplitude=0.1, offset=0.2, delay=1)
-    gate = GateRecipe(recipe; controls=[Control(:flux,flux,pulse)])
+    gate = GateRecipe(recipe; controls=[Control(:flux,flux,pulse;relative=false)])
     prepared = build(device,gate)
     @test gate.duration == 5
     @test prepared.model.spectrum ≈ build(device,recipe).spectrum
@@ -61,7 +61,7 @@
     input_values=[0.,1.,0.]
     samples = InterpolatedEnvelope([0.,1.,2.],input_values;duration=2.)
     mutablepulse = Pulse(samples;duration=2,offset=0.2)
-    working = GateRecipe(recipe;controls=[Control(:flux,flux,mutablepulse)],metadata=(notes=["original"],))
+    working = GateRecipe(recipe;controls=[Control(:flux,flux,mutablepulse;relative=false)],metadata=(notes=["original"],))
     saved = build(device,working)
     before = make_hamiltonian(saved)(nothing,1)
     input_values[2] = 3
@@ -87,7 +87,7 @@
     complexgate = build(device,GateRecipe(gate_recipe;terms=[complexterm],controls=[Control(:complex,amplitude,complexpulse)]))
     @test make_hamiltonian(complexgate)(nothing,1) ≈ make_hamiltonian(complexgate.model)
     sequence = PulseSequence(Pulse(Constant(;duration=1);duration=1,offset=0.2),Pulse(Constant(;duration=2);duration=2,delay=3,offset=0.2);delay=2,offset=0.2)
-    both = build(device,GateRecipe(gate_recipe;terms=[drive],controls=[Control(:flux,flux,sequence),Control(:drive,amplitude,drivepulse)],duration=10))
+    both = build(device,GateRecipe(gate_recipe;terms=[drive],controls=[Control(:flux,flux,sequence;relative=false),Control(:drive,amplitude,drivepulse)],duration=10))
     @test both.recipe.duration == 10
     @test pulse_tstops(both) == [0,2,3,6,8,10]
     @test both.recipe.controls[1].pulse(4) == 0.2

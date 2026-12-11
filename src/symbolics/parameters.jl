@@ -42,7 +42,10 @@ function validate_parameter_values(parameters)
     return nothing
 end
 
+scalar_parameter_values(parameters) = parameters
+
 function scalar_value(expression, parameters)
+    parameters = scalar_parameter_values(parameters)
     variables = collect(Symbolics.get_variables(expression))
     all(v -> haskey(parameters,v), variables) ||
         throw(ArgumentError("unresolved scalar variables: $variables"))

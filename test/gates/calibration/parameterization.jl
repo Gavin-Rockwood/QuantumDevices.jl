@@ -28,7 +28,13 @@ parameterization_test_shape(p,u) = p.width*u
     @test !haspath(seed,"missing/duration")
     @test setpath(seed,"drive/duration",2.).duration==2.
     @test setpath(seed,"controls/1/pulse/duration",2.).duration==2.
-    @test isequal(setpath(seed,"drive/offset",a).controls[1].pulse.offset,a)
+    @test_throws ArgumentError setpath(seed,"drive/offset",a)
+    @test setpath(seed,"drive/offset",.1).controls[1].pulse.offset==.1
+    relative_seed=GateRecipe(gate_recipe;terms,controls=[Control(:drive,a,seed.controls[1].pulse;relative=true)])
+    structural=setpath(relative_seed,"controls/1/pulse/duration",2.)
+    @test structural.duration==2.
+    @test structural.controls[1].relative===true
+    @test_throws ArgumentError setpath(relative_seed,"controls/1/relative",nothing)
     @test setpath(seed,"duration",2.).duration_policy===:explicit
     explicit=GateRecipe(gate_recipe;terms,controls=seed.controls,duration=1.)
     @test QuantumDevices._update_gate_pulses(explicit,["drive/duration"=>.5]).duration==1.
@@ -136,10 +142,11 @@ parameterization_test_shape(p,u) = p.width*u
     @test_throws ArgumentError CalibrationProblem(prepare(seed),["drive/duration","drive/envelope/duration"],target)
 
     # Physical offsets remain physical; the calibration never substitutes model references.
-    offset=GateRecipe(gate_recipe;terms,controls=[Control(:drive,a,Pulse(Constant(;duration=1.);duration=1.,amplitude=.25,offset=a))])
+    offset=GateRecipe(gate_recipe;terms,controls=[Control(:drive,a,Pulse(Constant(;duration=1.);duration=1.,amplitude=.25,offset=0);relative=true)])
     offsetproblem=symbolic(offset,[T=>1.],Dict("drive/duration"=>T))
-    @test isequal(offsetproblem.prepared.recipe.controls[1].pulse.offset,a)
-    @test_throws ArgumentError symbolic(offset,[T=>1.],Dict("drive/offset"=>T))
+    @test offsetproblem.prepared.recipe.controls[1].pulse.offset==0
+    @test offsetproblem.prepared.recipe.controls[1].relative===true
+    @test calibrated_recipe(symbolic(offset,[T=>1.],Dict("drive/offset"=>T)),[.2]).controls[1].pulse.offset==.2
     @test !haskey(reference.parameters,T)
 
     # The default symbolic solve also feeds continuation and validation below.

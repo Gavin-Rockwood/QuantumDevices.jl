@@ -77,7 +77,7 @@ function _update_gate_pulses(gate::GateRecipe,updates)
     end
     controls = map(gate.controls) do control
         localchanges = [(split(path,'/')[2:end],value) for (path,value) in changes if first(split(path,'/'))==string(control.name)]
-        Control(control.name,control.target,_pulse_update_tree(control.pulse,localchanges))
+        Control(control.name,control.target,_pulse_update_tree(control.pulse,localchanges);relative=control.relative)
     end
     return _physical_gate(gate.model_recipe,controls,gate.terms,gate.duration,gate.duration_policy,gate.metadata)
 end
@@ -107,7 +107,7 @@ function setpath(gate::GateRecipe,path::AbstractString,value)
     hasproperty(gate,first(keys)) && return _setpath(gate,keys,value)
     index,_,localkeys = _gate_control_path(gate.controls,path)
     pulse = setpath(gate.controls[index].pulse,join(localkeys,'/'),value)
-    controls = [i==index ? Control(c.name,c.target,pulse) : c for (i,c) in enumerate(gate.controls)]
+    controls = [i==index ? Control(c.name,c.target,pulse;relative=c.relative) : c for (i,c) in enumerate(gate.controls)]
     return _physical_gate(gate.model_recipe,controls,gate.terms,gate.duration,gate.duration_policy,gate.metadata)
 end
 
@@ -117,4 +117,10 @@ function _replace_property(gate::GateRecipe,key::Symbol,value)
     field(name) = name===key ? value : getfield(gate,name)
     policy = key===:duration ? :explicit : field(:duration_policy)
     return _physical_gate(field(:model_recipe),field(:controls),field(:terms),field(:duration),policy,field(:metadata))
+end
+
+function _replace_property(control::Control,key::Symbol,value)
+    hasfield(typeof(control),key) || throw(ArgumentError("unknown Control field $key"))
+    field(name) = name===key ? value : getfield(control,name)
+    return Control(field(:name),field(:target),field(:pulse);relative=field(:relative))
 end

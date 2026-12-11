@@ -18,9 +18,9 @@ q = add_component!(device, make_qubit(:q; frequency=1.0))
 model_recipe = Recipe(device, [q]; name=:idle)
 frequency = q.variables["ν"]
 pulse = Pulse(GaussianZero(0.3; duration=2.0);
-    amplitude=0.1, offset=frequency)
+    amplitude=0.1, offset=0)
 gate_recipe = GateRecipe(model_recipe;
-    controls=[Control(:frequency, frequency, pulse)])
+    controls=[Control(:frequency, frequency, pulse; relative=true)])
 prepared = build(device, gate_recipe)
 H = make_hamiltonian(prepared)
 @assert check_endpoints(prepared)
@@ -28,11 +28,11 @@ H = make_hamiltonian(prepared)
 (prepared.recipe.duration, H(nothing, 1.0))
 ```
 
-The result contains the two-ns duration and midpoint Hamiltonian. The atomic
-`offset=frequency` reads the captured idle frequency, so the endpoints return to
-the reference Hamiltonian. It remains symbolic in the definition; compile it
-before calling the pulse. See [model reuse](../explanations/model_reuse.md) for
-using that baseline with another operating point.
+The result contains the two-ns duration and midpoint Hamiltonian. With
+`relative=true`, the control adds the captured idle frequency once to the
+numeric waveform. Its zero endpoints therefore return to the reference
+Hamiltonian. See [model reuse](../explanations/model_reuse.md) for using that
+control definition with another operating point.
 
 These cells restate the frequency-excursion example without its endpoint checks
 or output. Run the shared registration first, then both definition branches
@@ -99,12 +99,13 @@ pulse = Pulse(
         0.3; duration=2.0,
     );
     amplitude=0.1,
-    offset=frequency,
+    offset=0,
 )
 control = Control(
     :frequency,
     frequency,
-    pulse,
+    pulse;
+    relative=true,
 )
 ```
 
@@ -181,8 +182,18 @@ H = make_hamiltonian(
 
 ## Choose baselines and duration
 
-Each control replaces its target's full value. Set the pulse or sequence offset
-to the desired baseline; it is not automatically added to the idle value.
+Choose the baseline with `Control(name, target, pulse; relative=...)`:
+
+- `true` (default): add the captured target value once to the whole waveform,
+  including sequence gaps, child offsets and times outside the pulse window.
+- `false`: use the pulse as the target's complete coefficient.
+- A number: add that explicit baseline to the whole waveform.
+- An atomic parameter or its exact full String/Symbol name: read the baseline
+  from the captured model's `.parameters` lookup; short names are not inferred.
+
+Pulse and sequence offsets stay numeric. Mapped `ControlInput` controls accept
+`false` or a finite real baseline in volts; they reject `true` and parameter
+selectors because physical coefficients do not define input voltages.
 
 Named
 controls must have distinct names and targets. Compose pulse contributions inside
@@ -203,6 +214,40 @@ Without controls, `make_hamiltonian(prepared)` returns a static
   to match the reference values. It returns `true` or throws; no smoothing occurs.
 - `pulse_tstops(prepared)`: collect pulse boundaries and gate endpoints for solvers.
 
+## Choose an explicit or parameter baseline
+
+These alternative controls use the same zero-offset pulse. The second qubit's
+frequency is 1.2 GHz, so selecting it as the baseline drives the first qubit
+around 1.2 GHz rather than its own 1.0-GHz idle value. Construct one selected
+control in a gate; alternatives sharing a target cannot be combined.
+
+```@example control_baselines
+using QuantumDevices
+baseline_device = QuantumDevice(:baseline_choices)
+q = add_component!(baseline_device, make_qubit(:q; frequency=1.0))
+reference_q = add_component!(baseline_device, make_qubit(:reference; frequency=1.2))
+baseline_recipe = Recipe(baseline_device, [q, reference_q])
+frequency = q.variables["ν"]
+reference_frequency = reference_q.variables["ν"]
+excursion = Pulse(GaussianZero(0.3; duration=2.0); amplitude=0.1)
+fixed = Control(:frequency, frequency, excursion; relative=1.2)
+by_parameter = Control(:frequency, frequency, excursion; relative=reference_frequency)
+by_name = Control(:frequency, frequency, excursion; relative=string(reference_frequency))
+by_symbol = Control(:frequency, frequency, excursion; relative=Symbol(string(reference_frequency)))
+selected_gate = GateRecipe(baseline_recipe; controls=[by_parameter])
+selected_prepared = build(baseline_device, selected_gate)
+@assert selected_prepared.model.parameters[reference_frequency] == 1.2
+H_parameter = make_hamiltonian(selected_prepared)
+H_fixed = make_hamiltonian(selected_prepared.model,
+    GateRecipe(baseline_recipe; controls=[fixed]))
+@assert H_parameter(nothing, 1.0) ≈ H_fixed(nothing, 1.0)
+nothing # hide
+```
+
+The baseline is added once after evaluating the whole pulse or sequence, including
+its numeric offsets. Parameter selectors resolve against the captured model,
+so subsequent component edits do not change an already prepared gate.
+
 ## Add a driven Hamiltonian term
 
 Continue the frequency-excursion example to add an independent transverse drive.
@@ -218,7 +263,7 @@ gate_model.overrides[amplitude] = 0.0
 drive_term = Interaction(:transverse, amplitude * gate_model.inputs.q.operators.x)
 drive_pulse = Pulse(GaussianZero(0.3; duration=2.0); amplitude=0.02)
 gate_recipe = GateRecipe(gate_model; terms=[drive_term],
-    controls=[Control(:frequency, frequency, pulse),
+    controls=[Control(:frequency, frequency, pulse; relative=true),
         Control(:drive, amplitude, drive_pulse)])
 prepared = build(device, gate_recipe)
 @assert check_endpoints(prepared)
@@ -276,7 +321,7 @@ GateRecipe owns physical pulses, extra terms, metadata and explicit duration pol
 Optimization variables and symbolic pulse links belong to CalibrationProblem; see
 [calibration parameterization](calibration.md#Symbolic-pulse-parameterization).
 Ordinary `Pulse` and custom `Envelope(f, parameters)` constructors receive numerical
-geometry. Existing atomic Symbolics offsets still refer to physical model defaults.
+geometry. Use a relative control for an excursion around a captured model value.
 
 An omitted gate duration follows the latest endpoint after a numerical update.
 An explicitly supplied duration stays fixed even when it originally equals that

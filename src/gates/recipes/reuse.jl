@@ -43,7 +43,7 @@ function _reuse_interactions(a, b, left, right,inherited)
 end
 _reuse_options(recipe) = (; (k=>v for (k,v) in pairs(recipe.dressing_options)
     if !(k in (:thread_count,:dressed_threads,:tracking_threads)))...)
-function _check_reuse_recipe(recipe, captured::ResolvedRecipe, downstream=Dict{Num,Number}(), known=Set(keys(captured.resolved_parameters)))
+function _check_reuse_recipe(recipe, captured::ResolvedRecipe, downstream=Dict{Num,Number}(), known=Set(keys(captured.parameters)))
     recipe isa Symbol && _reuse_error("named recipe $recipe cannot be resolved without a device; supply device=... or a concrete recipe tree")
     saved = captured.definition
     (recipe isa Leaf && saved isa Leaf) || (recipe isa CompositeRecipe && saved isa CompositeRecipe) ||
@@ -53,8 +53,8 @@ function _check_reuse_recipe(recipe, captured::ResolvedRecipe, downstream=Dict{N
     for (variable,value) in inherited
         # Downstream assignments override upstream assignments exactly as in build.
         variable in known || _reuse_error("reference assignment for unknown parameter $variable")
-        haskey(captured.resolved_parameters,variable) || continue
-        isequal(value,captured.resolved_parameters[variable]) || _reuse_error("reference assignment for $variable differs")
+        haskey(captured.parameters,variable) || continue
+        isequal(value,captured.parameters[variable]) || _reuse_error("reference assignment for $variable differs")
     end
     if recipe isa Leaf
         isequal(recipe.component,saved.component) && isequal(recipe.dimension,saved.dimension) || _reuse_error("leaf component or dimension differs")
@@ -94,7 +94,7 @@ end
 
 # Reuse only captured products/reference values; no model or projection is built.
 function _reuse_gate_data(model,gate)
-    known = union(Set(keys(model.resolved_parameters)),Set{Num}(variable for term in gate.terms for variable in values(term.variables)))
+    known = union(Set(keys(model.parameters)),Set{Num}(variable for term in gate.terms for variable in values(term.variables)))
     _check_reuse_recipe(gate.model_recipe,model.recipe,Dict{Num,Number}(),known)
     extra = Sym[]
     for term in gate.terms
@@ -102,7 +102,7 @@ function _reuse_gate_data(model,gate)
         push!(extra,physical_expression(term.expression))
     end
     missing_sites = Dict{Num,Vector{Tuple}}()
-    resolved_values = reconcile_gate_parameters(gate.model_recipe,model.resolved_parameters,gate.terms,extra,Dict(),missing_sites)
+    resolved_values = reconcile_gate_parameters(gate.model_recipe,model.parameters,gate.terms,extra,Dict(),missing_sites)
     require_resolved_inputs((;missing=missing_sites))
     resolved = Dict{Num,Number}(resolved_values)
     return extra,resolved
@@ -114,7 +114,7 @@ end
 Compile a gate against a compatible captured model using only cached complete
 operator products. No model is built. Concrete recipe trees must agree in basis
 choices and effective explicit reference assignments; omitted assignments inherit
-`model.resolved_parameters`. Controls may replace those reference values at runtime.
+`model.parameters`. Controls may replace those reference values at runtime.
 Missing products require an explicit rebuild with the gate terms. `scalar` and
 fixed coefficient factors are folded into fresh matrices before `herm_check`,
 with the same units and cleanup semantics as `make_hamiltonian(model)`.

@@ -26,12 +26,12 @@
     reference = 4.7/2*QT.tensor(QT.sigmaz(),QT.qeye(2)) +
         6.1/2*QT.tensor(QT.qeye(2),QT.sigmaz()) + .13*QT.tensor(QT.sigmax(),QT.sigmax())
     @test model.spectrum ≈ real.(QT.eigenenergies(reference))
-    @test model.resolved_parameters[g] == .13
+    @test model.parameters[g] == .13
     @test input_basis_map(model).dims == ([2,2],[4])
     @test all(x -> x isa QT.QuantumObject,values(model.operator_products))
     @test all(x -> x.dims == ([2,2],[2,2]),values(model.operators))
     @test all(r -> r isa OperatorRef,QuantumDevices.refs(model.hamiltonian,:op))
-    @test evaluate(model.hamiltonian,model.resolved_parameters,Dict(OperatorRef(:q1,:z)=>QT.tensor(QT.sigmaz(),QT.qeye(2)),OperatorRef(:q2,:z)=>QT.tensor(QT.qeye(2),QT.sigmaz()),OperatorRef(:q1,:x)=>QT.tensor(QT.sigmax(),QT.qeye(2)),OperatorRef(:q2,:x)=>QT.tensor(QT.qeye(2),QT.sigmax()))) ≈ reference
+    @test evaluate(model.hamiltonian,model.parameters,Dict(OperatorRef(:q1,:z)=>QT.tensor(QT.sigmaz(),QT.qeye(2)),OperatorRef(:q2,:z)=>QT.tensor(QT.qeye(2),QT.sigmaz()),OperatorRef(:q1,:x)=>QT.tensor(QT.sigmax(),QT.qeye(2)),OperatorRef(:q2,:x)=>QT.tensor(QT.qeye(2),QT.sigmax()))) ≈ reference
     @test build(d,pair;parameters=Dict(g=>0)).spectrum ≈ real.(QT.eigenenergies(reference - .13*QT.tensor(QT.sigmax(),QT.sigmax())))
     @test pair.overrides[g] == .13
     add_recipe!(d,:pair,pair)
@@ -121,20 +121,20 @@ end
     add_interaction!(child,Interaction(:shift,(localp)*child.inputs.q.operators.z))
     parent = Recipe(d,[q];inputs=(child=child,),parameters=Dict(p=>5.3,localp=>.3))
     model = build(d,parent;parameters=Dict(p=>5.4,localp=>.4))
-    @test model.resolved_parameters[p] == 5.4
-    @test model.resolved_parameters[localp] == .4
-    @test model.recipe.inputs[1].second.resolved_parameters[localp] == .4
-    @test !haskey(model.recipe.inputs[1].second.inputs[1].second.resolved_parameters,localp)
-    @test build(d,parent).resolved_parameters[p] == 5.3
-    @test build(d,child).resolved_parameters[p] == 5.2
-    @test build(d,leaf).resolved_parameters[p] == 5.1
+    @test model.parameters[p] == 5.4
+    @test model.parameters[localp] == .4
+    @test model.recipe.inputs[1].second.parameters[localp] == .4
+    @test !haskey(model.recipe.inputs[1].second.inputs[1].second.parameters,localp)
+    @test build(d,parent).parameters[p] == 5.3
+    @test build(d,child).parameters[p] == 5.2
+    @test build(d,leaf).parameters[p] == 5.1
     @test leaf.overrides[p] == 5.1
     @test q.parameters["ν"] == 5
     @test child.overrides[localp] == .2
     second = Recipe(d,[q];inputs=(child=child,),parameters=Dict(p=>6.3))
     first_model,second_model = build(d,parent),build(d,second)
-    @test first_model.resolved_parameters[p] == 5.3
-    @test second_model.resolved_parameters[p] == 6.3
+    @test first_model.parameters[p] == 5.3
+    @test second_model.parameters[p] == 6.3
     @test first_model.recipe.inputs[1].second !== second_model.recipe.inputs[1].second
     unrelated = add_component!(d,make_qubit(:unrelated))
     @test_throws ArgumentError build(d,parent;parameters=Dict(unrelated.variables["ν"]=>9))
@@ -148,7 +148,7 @@ end
     a=add_component!(d,shared_component(:a));b=add_component!(d,shared_component(:b))
     conflicting = Recipe(d,[a,b];inputs=(a=Leaf(component=:a,parameters=Dict(common=>2)),b=Leaf(component=:b,parameters=Dict(common=>3))))
     @test_throws ArgumentError build(d,conflicting)
-    @test build(d,conflicting;parameters=Dict(common=>4)).resolved_parameters[common] == 4
+    @test build(d,conflicting;parameters=Dict(common=>4)).parameters[common] == 4
     # Identical labels in unrelated local scopes are legal.
     ca=Recipe(d,[a]);cb=Recipe(d,[b])
     add_interaction!(ca,Interaction(:same,ca.inputs.a.operators.z))
@@ -219,7 +219,7 @@ end
     @test all(x->x isa QT.QuantumObject,values(model.operators))
     @test length(d.recipes) == 1
     @test length(d.interactions) == 0
-    @test model.resolved_parameters[g12] == .02
-    @test model.resolved_parameters[g23] == .015
+    @test model.parameters[g12] == .02
+    @test model.parameters[g23] == .015
     @test get_hamiltonian(d,:target) isa Sym
 end

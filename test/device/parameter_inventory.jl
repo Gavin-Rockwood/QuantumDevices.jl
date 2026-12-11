@@ -30,7 +30,7 @@
     add_recipe!(d,:missing,missing_recipe)
     @test haskey(d.parameters[string(g)],missing)
     @test_throws ArgumentError build(d,:missing)
-    @test build(d,:missing;parameters=Dict(g=>.2)).resolved_parameters[g]==.2
+    @test build(d,:missing;parameters=Dict(g=>.2)).parameters[g]==.2
     @test_throws ArgumentError build(d,:first;parameters=Dict(Symbolics.variable(:typo)=>1.))
     @test !isdefined(QuantumDevices,:add_parameters!)
     @test !hasproperty(d,:explicit_parameters)

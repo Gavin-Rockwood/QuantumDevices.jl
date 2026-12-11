@@ -27,7 +27,9 @@ normalized shape; neither changes the original envelope.
 
 Run the envelope and pulse cells first; the drive branch continues through
 Control to GateRecipe. Times are ns and the driven qubit frequency is GHz;
-the pulse's `offset=1.0` supplies the full 1 GHz baseline.
+the pulse's `offset=1.0` supplies the full 1 GHz baseline, so the control uses
+explicit `relative=false`. The default relative mode would add the captured
+1 GHz again.
 
 ```@raw html
 <div class="qd-pulse-flow">
@@ -87,7 +89,8 @@ add_component!(device, q)
 control = Control(
     :frequency,
     q.variables["ν"],
-    pulse,
+    pulse;
+    relative=false,
 )
 ```
 
@@ -121,7 +124,9 @@ Common physical keywords:
   use the same time unit. Internally shape coordinates are normalized to `[0,1]`.
 - `amplitude=1`: scale the envelope; negative and complex values are supported
   for unmodulated pulses.
-- `offset=0`: complete baseline, also returned outside the closed pulse window.
+- `offset=0`: numeric baseline, also returned outside the closed pulse window.
+  An explicit absolute control uses this full waveform; the default relative control adds its
+  captured target value once after pulse/sequence evaluation.
 - `delay=0`: place the whole waveform relative to its parent's onset.
 
 A standalone variation adds an offset and stretches the same envelope:

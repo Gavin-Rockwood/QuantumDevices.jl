@@ -57,13 +57,23 @@ end
     recipe=Recipe(device,[q];states=Dict(:q=>0:2))
     @test recipe.control_maps[:line] == initial
     pulse=Pulse(Constant(;duration=.2);amplitude=.1,offset=.2,delay=.05)
-    gate=GateRecipe(recipe;controls=[Control(:voltage,ControlInput(:line,:voltage),pulse)])
+    gate=GateRecipe(recipe;controls=[Control(:voltage,ControlInput(:line,:voltage),pulse;relative=false)])
     prepared=build(device,gate)
+    # Explicit voltage baselines add before the map, including outside the pulse.
+    deviation=setpath(pulse,"offset",0.)
+    based=GateRecipe(recipe;controls=[Control(:voltage,ControlInput(:line,:voltage),deviation;relative=.2)])
+    based_H=make_hamiltonian(build(device,based))
+    absolute_H=make_hamiltonian(prepared)
+    for t in (0.,.1,.4)
+        @test based_H(t)≈absolute_H(t)
+    end
+    different=GateRecipe(recipe;controls=[Control(:voltage,ControlInput(:line,:voltage),deviation;relative=.3)])
+    @test_throws ArgumentError QuantumGate(:left,based)+QuantumGate(:right,different)
     model=prepared.model
     @test model.control_maps[:line] == initial
     H=make_hamiltonian(prepared;free_parameters=("voltage/amplitude",))
     directpulse=Pulse(Constant(;duration=.2);amplitude=.04,offset=.1,delay=.05)
-    direct=GateRecipe(recipe;controls=[Control(:flux,flux,directpulse)])
+    direct=GateRecipe(recipe;controls=[Control(:flux,flux,directpulse;relative=false)])
     directH=make_hamiltonian(model,direct)
     params=MapGetindexOnly(Dict("voltage/amplitude"=>.1))
     for t in (.4,0.,.1,.05,.1,.01)
@@ -91,21 +101,19 @@ end
     working=draft(prepared.recipe.model_recipe)
     empty!(working.control_maps)
     @test haskey(prepared.recipe.model_recipe.control_maps,:line)
-    @test_throws ArgumentError build(device,GateRecipe(recipe;controls=[Control(:bad,ControlInput(:missing,:voltage),pulse)]))
-    @test_throws ArgumentError build(device,GateRecipe(recipe;controls=[Control(:bad,ControlInput(:line,:unknown),pulse)]))
+    @test_throws ArgumentError build(device,GateRecipe(recipe;controls=[Control(:bad,ControlInput(:missing,:voltage),pulse;relative=false)]))
+    @test_throws ArgumentError build(device,GateRecipe(recipe;controls=[Control(:bad,ControlInput(:line,:unknown),pulse;relative=false)]))
     @test_throws ArgumentError make_hamiltonian(model,GateRecipe(recipe;controls=[gate.controls[1],Control(:direct,flux,directpulse)]))
-    symbolic=Pulse(Constant(;duration=.2);offset=flux)
-    @test_throws ArgumentError make_hamiltonian(model,GateRecipe(recipe;controls=[Control(:bad,ControlInput(:line,:voltage),symbolic)]))
-    nested=PulseSequence(pulse,symbolic)
-    @test_throws ArgumentError make_hamiltonian(model,GateRecipe(recipe;controls=[Control(:bad,ControlInput(:line,:voltage),nested)]))
+    @test_throws ArgumentError Pulse(Constant(;duration=.2);offset=flux)
+    @test_throws ArgumentError Control(:bad,ControlInput(:line,:voltage),pulse;relative=true)
     drag=DRAG(.03;duration=.2,beta=.01)
-    @test_throws ArgumentError make_hamiltonian(model,GateRecipe(recipe;controls=[Control(:bad,ControlInput(:line,:voltage),Pulse(drag;offset=.2))]))
-    mixed=GateRecipe(recipe;controls=[Control(:mixed,ControlInput(:line,:voltage),Pulse(drag,.1;offset=.2))])
+    @test_throws ArgumentError make_hamiltonian(model,GateRecipe(recipe;controls=[Control(:bad,ControlInput(:line,:voltage),Pulse(drag;offset=.2);relative=false)]))
+    mixed=GateRecipe(recipe;controls=[Control(:mixed,ControlInput(:line,:voltage),Pulse(drag,.1;offset=.2);relative=false)])
     @test make_hamiltonian(model,mixed)(.1).data isa AbstractMatrix
     complexsamples=InterpolatedEnvelope([0.,.2],[0.,1im];duration=.2)
-    @test_throws ArgumentError make_hamiltonian(model,GateRecipe(recipe;controls=[Control(:bad,ControlInput(:line,:voltage),Pulse(complexsamples;offset=.2))]))
+    @test_throws ArgumentError make_hamiltonian(model,GateRecipe(recipe;controls=[Control(:bad,ControlInput(:line,:voltage),Pulse(complexsamples;offset=.2);relative=false)]))
     real_samples=Pulse(InterpolatedEnvelope([0.,.2],[0.,1.];duration=.2);offset=.2)
-    sample_gate=GateRecipe(recipe;controls=[Control(:samples,ControlInput(:line,:voltage),real_samples)])
+    sample_gate=GateRecipe(recipe;controls=[Control(:samples,ControlInput(:line,:voltage),real_samples;relative=false)])
     sample_prepare=QD._compile_gate_preparation(sample_gate,prepared.parameters,("samples/envelope/values/2",))
     @test_throws ArgumentError sample_prepare(Dict("samples/envelope/values/2"=>1im))
     diag=control_map_diagnostics(gate,model;times=[0.,.1,.4])
@@ -115,7 +123,7 @@ end
     table=ControlMap(:table;input=:v,output=flux,points=[0.,.1],values=[0.,.1])
     table_recipe=draft(recipe)
     table_recipe.control_maps[:table]=table
-    tgate=GateRecipe(table_recipe;controls=[Control(:v,ControlInput(:table,:v),pulse)])
+    tgate=GateRecipe(table_recipe;controls=[Control(:v,ControlInput(:table,:v),pulse;relative=false)])
     td=control_map_diagnostics(tgate,model;times=[0.])
     @test !isnothing(only(td.maps[1].failures))
 end
@@ -135,13 +143,13 @@ end
     combined=Recipe(device,(;left,right))
     @test combined.control_maps[:cross] == matrix
     pulse=Pulse(Constant(;duration=.1);amplitude=.1)
-    controls=[Control(:left,ControlInput(:cross,:left),pulse),Control(:right,ControlInput(:cross,:right),pulse)]
+    controls=[Control(:left,ControlInput(:cross,:left),pulse;relative=false),Control(:right,ControlInput(:cross,:right),pulse;relative=false)]
     prepared=build(device,GateRecipe(combined;controls))
     bindings=QD._compile_gate_bindings(prepared.recipe,prepared.parameters,())
     @test bindings[x](nothing,.05) ≈ .13
     @test bindings[y](nothing,.05) ≈ .15
     @test_throws ArgumentError build(device,GateRecipe(combined;controls=controls[1:1]))
-    @test_throws ArgumentError GateRecipe(combined;controls=[controls[1],Control(:duplicate,ControlInput(:cross,:left),pulse)])
+    @test_throws ArgumentError GateRecipe(combined;controls=[controls[1],Control(:duplicate,ControlInput(:cross,:left),pulse;relative=false)])
     @test_throws ArgumentError Recipe(device,[a];control_maps=[matrix])
     first=test_linear_map(:shared;input=:v,output=x,gain=1)
     second=test_linear_map(:shared;input=:v,output=y,gain=2)
@@ -152,7 +160,7 @@ end
     isolated=Recipe(l;control_maps=[])
     @test isolated.control_maps[:shared] == first
     @test_throws ArgumentError Recipe(l;control_maps=[:shared])
-    @test_throws ArgumentError build(device,GateRecipe(Recipe(device,[a];control_maps=[first]);controls=[Control(:v,ControlInput(:shared,:v),Pulse(Constant(;duration=.1);amplitude=1im))]))
+    @test_throws ArgumentError build(device,GateRecipe(Recipe(device,[a];control_maps=[first]);controls=[Control(:v,ControlInput(:shared,:v),Pulse(Constant(;duration=.1);amplitude=1im);relative=false)]))
 end
 
 @testset "Measured frequency preparation" begin
@@ -228,7 +236,7 @@ end
     add_control_map!(device,map)
     recipe=Recipe(device,[q])
     pulse=Pulse(Constant(;duration=.1);amplitude=.1,offset=.1)
-    prepared=build(device,GateRecipe(recipe;controls=[Control(:voltage,ControlInput(:line,:voltage),pulse)]))
+    prepared=build(device,GateRecipe(recipe;controls=[Control(:voltage,ControlInput(:line,:voltage),pulse;relative=false)]))
     paths=["voltage/amplitude","voltage/delay","voltage/offset"]
     target=Matrix{ComplexF64}(I,2,2)
     problem=CalibrationProblem(prepared,paths,target;evolution_settings=(;abstol=1e-9,reltol=1e-9))
@@ -240,7 +248,7 @@ end
         @test problem.problem.f(point,nothing) ≈ baseline atol=1e-8
         @test gate.model_recipe.control_maps[:line] == map
     end
-    rebuilt=build(device,GateRecipe(recipe;controls=[Control(:voltage,ControlInput(:line,:voltage),Pulse(Slepian(2.;duration=.1,samples=9);amplitude=.1,offset=.1))]))
+    rebuilt=build(device,GateRecipe(recipe;controls=[Control(:voltage,ControlInput(:line,:voltage),Pulse(Slepian(2.;duration=.1,samples=9);amplitude=.1,offset=.1);relative=false)]))
     fallback=CalibrationProblem(rebuilt,["voltage/envelope/time_bandwidth"],target;evolution_settings=(;abstol=1e-9,reltol=1e-9))
     @test fallback.parameterization.runtime_mode === :rebuild_candidate
     for point in ([2.5],[3.])
@@ -263,7 +271,7 @@ end
     recipe=Recipe(device,[a,b])
     lp=Pulse(GaussianZero(.05;duration=.2);amplitude=.1,offset=.2)
     rp=Pulse(GaussianZero(.05;duration=.2);amplitude=.1,offset=.3)
-    gate=GateRecipe(recipe;controls=[Control(:left,ControlInput(:left,:voltage),lp),Control(:right,ControlInput(:right,:voltage),rp)])
+    gate=GateRecipe(recipe;controls=[Control(:left,ControlInput(:left,:voltage),lp;relative=false),Control(:right,ControlInput(:right,:voltage),rp;relative=false)])
     prepared=build(device,gate)
     @test check_endpoints(prepared;atol=1e-12)
     @test check_endpoints(prepared.model,gate;atol=1e-12)
@@ -310,7 +318,7 @@ end
     newer=Recipe(device,[q])
     add_recipe!(device,:newer,newer)
     pulse=Pulse(Constant(;duration=.1);amplitude=.1,offset=.1)
-    gate=QuantumGate(:voltage,GateRecipe(older;controls=[Control(:voltage,ControlInput(:line,:voltage),pulse)]))
+    gate=QuantumGate(:voltage,GateRecipe(older;controls=[Control(:voltage,ControlInput(:line,:voltage),pulse;relative=false)]))
     add_gate!(device,gate)
     add_gate!(device,:alias,gate)
     physical=QD._map_free_recipe(older)
@@ -321,7 +329,7 @@ end
     add_control_map!(device,table)
     tabrecipe=Recipe(device,older;control_maps=[table])
     add_recipe!(device,:tabulated,tabrecipe)
-    add_gate!(device,QuantumGate(:table,GateRecipe(tabrecipe;controls=[Control(:v,ControlInput(:table,:v),pulse)])))
+    add_gate!(device,QuantumGate(:table,GateRecipe(tabrecipe;controls=[Control(:v,ControlInput(:table,:v),pulse;relative=false)])))
     root=mktempdir()
     save_device(joinpath(root,"current"),device)
     loaded=load_device(joinpath(root,"current"))

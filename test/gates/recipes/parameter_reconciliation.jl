@@ -10,40 +10,40 @@
     gate=GateRecipe(endpoint;terms=[term],duration=1.)
     model=build(d,endpoint)
     reference=copy(model.H.data)
-    @test model.resolved_parameters[x]==1.
+    @test model.parameters[x]==1.
     @test_throws ArgumentError build(d,gate)
     @test_throws ArgumentError make_hamiltonian(model,gate)
     @test model.H.data==reference
     # Runtime controls replace reconciled coefficients; they do not excuse a
     # contradictory explicit reference assignment in the declaration tree.
-    pulse=Pulse(Constant(;duration=1.);duration=1.,amplitude=.2,offset=x)
-    conflicting_control=GateRecipe(endpoint;terms=[term],controls=[Control(:x,x,pulse)])
+    pulse=Pulse(Constant(;duration=1.);duration=1.,amplitude=.2,offset=0)
+    conflicting_control=GateRecipe(endpoint;terms=[term],controls=[Control(:x,x,pulse;relative=true)])
     @test_throws ArgumentError build(d,conflicting_control)
     @test_throws ArgumentError make_hamiltonian(model,conflicting_control)
     goodendpoint=Recipe((left=left,right=Recipe(d,[b])))
     good=GateRecipe(goodendpoint;terms=[term],duration=1.)
     prepared=build(d,good)
-    @test prepared.parameters[x]==prepared.model.resolved_parameters[x]==1.
+    @test prepared.parameters[x]==prepared.model.parameters[x]==1.
     expected=prepared.model.H+prepared.model.operators[OperatorRef(:b,:x)]
     @test make_hamiltonian(prepared) ≈ expected
     @test make_hamiltonian(prepared.model,good) ≈ expected
-    controlled=GateRecipe(goodendpoint;terms=[term],controls=[Control(:x,x,pulse)])
+    controlled=GateRecipe(goodendpoint;terms=[term],controls=[Control(:x,x,pulse;relative=true)])
     dynamic=build(d,controlled)
     @test dynamic.model.H ≈ prepared.model.H
     expected_dynamic=.6*dynamic.model.operators[OperatorRef(:a,:z)]+
         .35*dynamic.model.operators[OperatorRef(:b,:z)]+1.2*dynamic.model.operators[OperatorRef(:b,:x)]
     @test make_hamiltonian(dynamic)(nothing,.4) ≈ expected_dynamic
     @test make_hamiltonian(dynamic.model,controlled)(nothing,.4) ≈ expected_dynamic
-    @test dynamic.model.resolved_parameters[x]==1.
+    @test dynamic.model.parameters[x]==1.
     @test dynamic.model.H ≈ prepared.model.H
     # A real downstream/build operating-point override applies to both uses.
     point=draft(endpoint);point.overrides[x]=2.
     aligned=GateRecipe(point;terms=[term],duration=1.)
     shifted=build(d,aligned)
-    @test shifted.parameters[x]==shifted.model.resolved_parameters[x]==2.
+    @test shifted.parameters[x]==shifted.model.parameters[x]==2.
     @test make_hamiltonian(shifted.model,aligned) ≈ make_hamiltonian(shifted)
     explicit=build(d,gate;parameters=Dict(x=>3.))
-    @test explicit.parameters[x]==explicit.model.resolved_parameters[x]==3.
+    @test explicit.parameters[x]==explicit.model.parameters[x]==3.
     @test make_hamiltonian(explicit) ≈ explicit.model.H+3*explicit.model.operators[OperatorRef(:b,:x)]
     compatible=draft(endpoint);compatible.overrides[x]=3.
     @test make_hamiltonian(explicit.model,GateRecipe(compatible;terms=[term],duration=1.)) ≈ make_hamiltonian(explicit)
@@ -71,7 +71,7 @@ end
     owned.inputs.left.recipe.overrides[p]=.2
     own=GateRecipe(owned;terms=[Interaction(:left_extra,p*a.operators["x"])],duration=1.)
     prepared=build(d,own)
-    @test !haskey(prepared.model.resolved_parameters,p)
+    @test !haskey(prepared.model.parameters,p)
     @test prepared.parameters[p]==.2
     @test make_hamiltonian(prepared.model,own) ≈ make_hamiltonian(prepared)
     unrelated=GateRecipe(owned;terms=[Interaction(:right_missing,p*b.operators["x"])],duration=1.)

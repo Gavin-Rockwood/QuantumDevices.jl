@@ -27,7 +27,6 @@ function _pulse_value(p::PulseSequenceRecipe, t, sequence_time)
     return p.offset
 end
 function (p::AbstractPulseRecipe)(t::Real)
-    _require_resolved_pulse(p)
     _require_finite_real("time", t)
     return _pulse_value(p, t, t)
 end
@@ -52,38 +51,13 @@ function pulse_tstops(p::PulseSequenceRecipe)
     return sort!(unique(result))
 end
 
-# Offsets alone may name a captured model reference. Never consult variable
-# metadata, pulse targets, or interaction defaults when resolving a baseline.
 function _validate_pulse_offset(offset)
-    if offset isa Num
-        is_parameter(offset) || throw(ArgumentError("pulse offset must be numeric or an atomic Symbolics reference"))
-    else
-        _require_finite("offset", offset)
-    end
-    return offset
-end
-function _reference_offset(offset, reference)
-    offset isa Num || return offset
-    haskey(reference, offset) || throw(ArgumentError("pulse offset reference $offset is missing from model.resolved_parameters"))
-    return reference[offset]
-end
-function _resolve_pulse(p::PulseRecipe, reference)
-    return PulseRecipe(p.envelope, p.carrier, p.amplitude,
-        _reference_offset(p.offset, reference), p.duration, p.delay)
-end
-_resolve_pulse(p::PulseSequenceRecipe, reference) = PulseSequenceRecipe(
-    (_resolve_pulse(child, reference) for child in p.pulses)...;
-    offset=_reference_offset(p.offset, reference), delay=p.delay)
-function _require_resolved_pulse(p::AbstractPulseRecipe)
-    p.offset isa Num && throw(ArgumentError("pulse offset $(p.offset) requires a model reference; compile with make_hamiltonian(model, gate) or build(device, gate)"))
-    p isa PulseSequenceRecipe && foreach(_require_resolved_pulse, p.pulses)
-    return nothing
+    offset isa Num && throw(ArgumentError("pulse offsets must be numerical; use Control(...; relative=true) for the captured target baseline, or supply another baseline numerically"))
+    return _require_finite("offset", offset)
 end
 
 _pulse_value(p::Pulse,t,s) = _pulse_value(p.recipe,t,s)
 pulse_tstops(p::Pulse) = pulse_tstops(p.recipe)
-_resolve_pulse(p::Pulse,reference) = Pulse(_resolve_pulse(p.recipe,reference))
-_require_resolved_pulse(p::Pulse) = _require_resolved_pulse(p.recipe)
 function (p::Pulse)(t::Real;kwargs...)
     return getfield(p,:f)(t;kwargs...)
 end

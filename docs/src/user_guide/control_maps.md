@@ -13,7 +13,11 @@ Frequencies are GHz and times are ns.
 - Map `points` are voltages and `values` are absolute normalized flux samples.
   Linear interpolation converts each pulse voltage to flux.
 - Pulse `amplitude=0.1` and `offset=0.2` are volts. The pulse offset supplies its
-  baseline independently of the model's reference flux.
+  baseline independently of the model's reference flux. Use `relative=false`
+  for this full voltage waveform. Alternatively, set the pulse offset to zero and
+  use `relative=0.2` to add a 0.2-V baseline. Mapped controls reject the default
+  `relative=true` and parameter selectors because no input-voltage reference is
+  captured by the physical model.
 - `Recipe` captures eligible registered maps by default. `states=Dict(:q => 0:2)`
   retains three transmon states.
 - `free_parameters=["bias/amplitude"]` exposes the voltage amplitude for runtime
@@ -88,7 +92,8 @@ voltage = Pulse(
 control = Control(
     :bias,
     ControlInput(:q_line, :voltage),
-    voltage,
+    voltage;
+    relative=false,
 )
 ```
 

@@ -41,8 +41,28 @@ function _validate_voltage_tree(recipe,tree)
     return nothing
 end
 _validate_voltage_pulse(recipe) = _validate_voltage_tree(recipe,_parameter_tree(recipe))
+function _control_baseline(control,values)
+    relative=control.relative
+    relative === false && return 0
+    selector = relative === true ? control.target : relative
+    baseline = if relative === true || relative isa Union{Num,AbstractString,Symbol}
+        try
+            values[selector]
+        catch error
+            error isa KeyError || rethrow()
+            throw(ArgumentError("control $(control.name) baseline parameter $(repr(selector)) has no captured value"))
+        end
+    else
+        relative
+    end
+    concrete_parameter_value(baseline) || throw(ArgumentError("control baseline must resolve to a finite concrete number"))
+    return baseline
+end
+
 # Resolve routing once at a public setup boundary; no route lookup occurs in callbacks.
 function _prepare_control_routes(gate,values,required)
+    values = ParameterValues(values)
+    baselines = Dict(c.name=>_control_baseline(c,values) for c in gate.controls)
     direct = Control[]
     groups = Pair{AbstractControlMap,Tuple}[]
     selected = Symbol[]
@@ -73,7 +93,7 @@ function _prepare_control_routes(gate,values,required)
         push!(groups,map=>controls)
     end
     issubset(targets,required) || throw(ArgumentError("control target must appear in endpoint Hamiltonian or gate terms"))
-    return (;direct,groups,targets)
+    return (;direct,groups,targets,baselines)
 end
 # Candidate rebuilding and waveform compilation stay outside the solver RHS.
 function _candidate_control_callbacks(gate,reference,required)
@@ -91,7 +111,7 @@ function control_map_diagnostics(gate::GateRecipe,model::NumericalModel;times,pa
     _prepare_gate_runtime(gate,values,paths,params)
     selected = _runtime_gate_paths(gate,paths)
     reports = map(routes.groups) do (map,controls)
-        waveforms = Tuple(_compiled_control_waveform(c,values,selected) for c in controls)
+        waveforms = Tuple(_compiled_control_waveform(c,values,selected;baseline=routes.baselines[c.name]) for c in controls)
         inputs = [Tuple(f(params,t) for f in waveforms) for t in samples]
         checks = Base.map(inputs) do input
             try

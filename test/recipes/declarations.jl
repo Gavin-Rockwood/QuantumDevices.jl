@@ -30,26 +30,26 @@
     shift = Interaction(:shift, frequency * qubit.operators["x"])
     assigned = Recipe(defaults_device, [qubit]; interactions = [shift],
                       parameters = Dict(frequency => 2.0))
-    @test build(defaults_device, assigned).resolved_parameters[frequency] == 2.0
+    @test build(defaults_device, assigned).parameters[frequency] == 2.0
     @test qubit.parameters["ν"] == 1.0
     upstream = Recipe(defaults_device, [qubit])
     inherited = Recipe(defaults_device, upstream; interactions = [shift],
                        parameters = Dict(frequency => 2.0))
     inherited_model = build(defaults_device, inherited)
-    @test inherited_model.resolved_parameters[frequency] == 2.0
-    @test only(inherited_model.recipe.inputs).second.resolved_parameters[frequency] == 2.0
+    @test inherited_model.parameters[frequency] == 2.0
+    @test only(inherited_model.recipe.inputs).second.parameters[frequency] == 2.0
     # Device-less declarations retain recipe assignments for a later build.
     deferred = Recipe(upstream; interactions = [shift], parameters = Dict(frequency => 2.0))
     @test build(defaults_device, deferred).H ≈ inherited_model.H
     second_shift = Interaction(:second_shift, frequency * qubit.operators["x"])
     overridden = Recipe(deferred; interactions = [second_shift], parameters = Dict(frequency => 3.0))
-    @test build(defaults_device, overridden).resolved_parameters[frequency] == 3.0
-    @test build(defaults_device, deferred).resolved_parameters[frequency] == 2.0
+    @test build(defaults_device, overridden).parameters[frequency] == 3.0
+    @test build(defaults_device, deferred).parameters[frequency] == 2.0
     # A newly declared interaction input remains unresolved until supplied.
     coupling = Symbolics.variable(:deferred_coupling)
     unresolved = Recipe(upstream; interactions = [Interaction(:unresolved, coupling * qubit.operators["x"])])
     @test_throws ArgumentError build(defaults_device, unresolved)
-    @test build(defaults_device, unresolved; parameters = Dict(coupling => 0.2)).resolved_parameters[coupling] == 0.2
+    @test build(defaults_device, unresolved; parameters = Dict(coupling => 0.2)).parameters[coupling] == 0.2
     selected = Recipe(upstream; states = [1, 0])
     entries = QuantumDevices.recipe_inputs(selected)
     @test only(entries).name === :upstream

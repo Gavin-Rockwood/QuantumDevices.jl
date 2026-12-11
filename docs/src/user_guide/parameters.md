@@ -13,9 +13,9 @@ q = add_component!(device, make_transmon(:q, 0.25, 18; dimension=7))
 recipe = Recipe(device, [q]; states=Dict(q=>0:2),
     parameters=Dict(q.variables["EC"]=>0.26))
 model = build(device, recipe; parameters=Dict(q.variables["EC"]=>0.27))
-@assert model.parameters[string(q.variables["EC"])] == 0.27
+@assert model.parameters[q.variables["EC"]] == 0.27
 @assert q.parameters["EC"] == 0.25
-model.parameters[string(q.variables["EC"])]
+model.parameters[q.variables["EC"]]
 ```
 
 The model uses 0.27 GHz; the component keeps its 0.25-GHz idle value.
@@ -31,8 +31,12 @@ Assignment rules:
   `subscript=nothing` can share identities. See [symbolic identities](symbolics.md).
 - `make_hamiltonian(model, [variable])` reads `p[variable](t)`;
   `auto_time_dependence=false` reads `p[variable]` in a fixed basis.
-- Controls target the actual variable and replace its complete value, including
-  the explicitly selected pulse baseline.
+- Controls target the actual variable. The default `relative=true` adds its
+  captured reference value once to the whole numeric waveform. Explicit
+  `relative=false` replaces its complete value. A numeric `relative` supplies an
+  additive baseline; an atomic parameter or its exact full String/Symbol name
+  selects a baseline through the captured model's `.parameters` lookup. See
+  [baseline choices](gate_recipes.md#Choose-an-explicit-or-parameter-baseline).
 
 ## Editing saved recipes
 
@@ -44,8 +48,8 @@ saved = device.recipes[:saved]
 trial = draft(saved)
 trial.overrides[q.variables["EC"]] = 0.28
 candidate = build(device,trial)
-@assert model.parameters[string(q.variables["EC"])] == 0.27
-candidate.parameters[string(q.variables["EC"])]
+@assert model.parameters[q.variables["EC"]] == 0.27
+candidate.parameters[q.variables["EC"]]
 ```
 
 The candidate uses 0.28 GHz while the earlier model keeps 0.27 GHz.
@@ -76,12 +80,18 @@ parameters(updated)
 
 ## Inspecting recipe and model inputs
 
-- `.parameters`: independent full-symbolic-name read snapshots; unresolved recipe
-  values are `missing`, built values are numerical. Conflicts within one root fail.
-- `.variables`: the same full names mapped to actual variables.
-- `recipe.overrides[variable]`: explicit assignment on an editable draft.
-- `model.resolved_parameters`, `model.recipe.resolved_parameters`: immutable maps
-  keyed by atomic scalar variables, containing build values.
+- `recipe.parameters`: read-only effective-value snapshot, including `missing`
+  for unresolved inputs. Explicit assignments belong in `recipe.overrides` on an
+  editable draft; editing a mutable copy does not edit the definition.
+- `model.parameters` and `model.recipe.parameters`: read-only captured build
+  values, keyed and iterated by atomic `Symbolics.Num` identities.
+- All these parameter views accept the actual variable, its exact full string
+  name or `Symbol(string(variable))`. Ambiguous names throw; short component
+  aliases such as `"EC"` are not inferred. `copy(view)` returns a mutable
+  identity-keyed dictionary.
+- `.variables`: full names mapped to actual variables.
+- Conflicting values within one recipe root fail; `device.parameters` instead
+  inventories the independent contexts described below.
 - Recipe inputs capture component idle values; later component edits change no
   existing recipe.
 
