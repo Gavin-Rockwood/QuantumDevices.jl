@@ -15,6 +15,7 @@ labels. It follows eigenstates while numerically ramping this recipe's new
 couplings from zero to full strength. This is a labeling procedure, not an
 applied pulse or time evolution. For example, `(1, 0)` identifies the branch
 connected to the first excited qubit and the resonator ground state.
+The recipe also overrides the qubit frequency to 1.1 GHz at this node.
 
 ```@example recipes
 using QuantumDevices
@@ -24,20 +25,40 @@ r = add_component!(device, make_resonator(:r; frequency=2.0, dimension=3))
 coupling = Interaction(:coupling,
     0.01 * q.operators["x"] * (r.operators["a"] + r.operators["a"]'))
 model_recipe = Recipe(device, [q, r]; name=:idle,
-    states=Dict(q=>0:1, r=>0:1), interactions=[coupling])
-graph(device, model_recipe)
+    states=Dict(q=>0:1, r=>0:1), interactions=[coupling],
+    parameters=Dict(q.variables["ν"]=>1.1))
+model_recipe
 ```
 
-The tree's root is the current recipe; its branches are upstream inputs. Each
-branch lists its retained states, while the root reports the projected dimension:
-four here, from two states per input in qubit-then-resonator order. The resonator
-leaf still shows its construction dimension of three. `graph(device, recipe)`
-inspects the planned construction without generating matrices or diagonalizing
-a Hamiltonian.
+## Read the printed construction tree
+
+Displaying `model_recipe` shows its planned build without generating matrices or
+diagonalizing a Hamiltonian. `graph(model_recipe)` shows the same tree;
+`graph(device, model_recipe)` can also resolve registered upstream names.
+
+| Printed item | How to read it in this example |
+| --- | --- |
+| `target` and branches | The root is the current target; branches are upstream inputs, in tensor-factor order: `q`, then `r`. |
+| `Initial dimension` | The captured component construction size: two for `q`, three for `r`. `initial_dims` can override the component default at capture. |
+| `Retained states` | The selection on an input edge: `0:1` keeps two energy eigenstates of each input. It does not change the leaf's construction dimension. |
+| `Projected dimension` | The product of retained input sizes: `2 * 2 = 4`, even though the resonator starts with three states. |
+| `declared overrides` | Sorted parameter names assigned locally at that node. Values and inherited defaults are available through `.parameters`. |
+| `local interactions` | Couplings added at this node, here `coupling`; upstream nodes retain their own interactions. |
+| `Plan` and `Tracking` | Numerical steps the later build will perform, including whether it assigns occupation labels, inherits them or disables tracking. |
+| `max_dimension` | The build's tensor-dimension limit at this node, not a bound on every solver allocation. Inspection does not enforce it. |
+
+Continuing the example, inspect the effective frequency separately from the
+tree's declaration list:
+
+```@example recipes
+@assert model_recipe.parameters[q.variables["ν"]] == 1.1
+model_recipe.parameters[q.variables["ν"]]
+```
+
+## Build the declared model
 
 Continue the registered `q`, `r` and `coupling` setup above. These cells show
-the definition and numerical build; the executable `graph` example above stays
-a separate inspection of the recipe tree.
+the same definition and its numerical build.
 
 ```@raw html
 <div class="qd-code-flow">
@@ -56,6 +77,7 @@ model_recipe = Recipe(
         q=>0:1, r=>0:1,
     ),
     interactions=[coupling],
+    parameters=Dict(q.variables["ν"]=>1.1),
 )
 ```
 

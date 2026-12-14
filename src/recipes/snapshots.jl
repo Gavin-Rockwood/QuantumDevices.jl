@@ -131,7 +131,9 @@ function capture_recipe_tree(device, source, frozen, active, path, components)
         generators = Dict{OperatorRef, Function}(
             ref => generator
             for (ref, generator) in definition.generators)
-        captured = Leaf(definition.component, definition.dimension,
+        dimension = isnothing(definition.dimension) && !isnothing(device) ?
+            components[definition.component].dimension : definition.dimension
+        captured = Leaf(definition.component, dimension,
                         frozen ? RecipeMap(generators) : generators, parameters,
                         _copy_recipe_maps(device,definition.control_maps,[definition.component],frozen),
                         isnothing(definition.input_defaults) ? (isnothing(device) ? nothing : capture_leaf_inputs(components[definition.component]; defaults=device.defaults)) : definition.input_defaults,

@@ -74,7 +74,7 @@ end
     @test occursin("Projected dimension: 3",plain(graph(d,r)))
     @test occursin("Initial dimension: 31",plain(graph(r)))
     @test occursin("Initial dimension: 9",plain(graph(d,Recipe(d,[q]))))
-    @test occursin("default/unknown",plain(graph(Recipe(d,[q]))))
+    @test occursin("Initial dimension: 9",plain(graph(Recipe(d,[q]))))
     @test occursin("Leaf: q",plain(graph(Leaf(component=:q))))
     @test occursin("unresolved",plain(graph(Combine(inputs=[Input(:saved,:r,[0])]))))
     @test occursin("local",plain(graph(d,Combine(inputs=[Input(:saved,:r,[0])]))))
@@ -102,6 +102,62 @@ end
     @test r.states[:q]==[3,0,2]
     @test occursin("upstream inputs",plain(graph(d,r)))
     @test !occursin("\n",sprint(show,graph(d,r)))
+end
+
+@testset "captured dimensions and declared override names" begin
+    calls = Ref(0)
+    generator = dim -> (calls[] += 1; error("inspection invoked generator"))
+    d = QuantumDevice(:captured_dimensions)
+    variable = Symbolics.variable(:q_frequency)
+    component(dimension) = Component(:q, (frequency=variable,), Dict(variable=>5.),
+        Dict(OperatorRef(:q,:x)=>generator), op(:q,:x), "custom", "q", (;); dimension)
+    q = add_component!(d, component(9))
+    automatic = Recipe(d, [q])
+    explicit = Recipe(d, [q]; initial_dims=Dict(q=>13))
+    raw = Leaf(component=:q)
+    bound = Recipe(d, raw)
+    add_recipe!(d, :saved, automatic)
+    captured = d.recipes[:saved]
+    nested = Recipe(automatic; states=[0,1])
+    d.components[:q] = component(17)
+    plain(x; width=80) = repr(MIME"text/plain"(), x; context=:displaysize=>(100,width))
+    for recipe in (automatic, captured, draft(captured), nested, bound)
+        @test occursin("Initial dimension: 9", plain(recipe))
+        @test occursin("Initial dimension: 9", plain(graph(d,recipe)))
+        @test QuantumDevices.resolve_node(d,recipe).dimension == (recipe === nested ? 2 : 9)
+    end
+    @test occursin("Initial dimension: 13", plain(explicit))
+    @test occursin("default/unknown", plain(graph(raw)))
+    @test occursin("Initial dimension: 17", plain(graph(d,raw)))
+    @test occursin("Initial dimension: 17", plain(Recipe(d,raw)))
+    @test raw.dimension === nothing
+    @test occursin("initial dimension: 9", plain(bound.inputs.upstream.recipe))
+
+    alpha, zeta = Symbolics.variable(:alpha), Symbolics.variable(:zeta)
+    automatic.overrides[zeta] = 9876.54321
+    automatic.overrides[alpha] = 1234.56789
+    leaf = Leaf(component=:q, dimension=9, parameters=Dict(zeta=>9876.54321, alpha=>1234.56789))
+    for recipe in (automatic, leaf)
+        for shown in (recipe, graph(recipe))
+            output = plain(shown)
+            @test occursin("• alpha\n", output)
+            @test occursin("• zeta", output)
+            @test first(findfirst("alpha", output)) < first(findfirst("zeta", output))
+            @test !occursin("1234.56789", output)
+            @test !occursin("9876.54321", output)
+            narrow = plain(shown; width=38)
+            @test all(textwidth(line)<=38 for line in split(narrow,'\n'))
+            @test occursin("• alpha", narrow)
+        end
+        @test !occursin("9876.54321", sprint(show,recipe))
+        @test recipe.overrides[zeta] == 9876.54321
+    end
+    long_name = "q_frequency_with_a_long_captured_component_name"
+    long_leaf = Leaf(component=:q, parameters=Dict(Symbolics.variable(Symbol(long_name))=>1234.56789))
+    wrapped = plain(graph(long_leaf); width=38)
+    @test all(textwidth(line)<=38 for line in split(wrapped,'\n'))
+    @test occursin("  • " * first(long_name,34) * "\n    " * last(long_name,length(long_name)-34), wrapped)
+    @test calls[] == 0
 end
 
 @testset "spacious graph layout" begin
@@ -224,7 +280,7 @@ end
     @test count("no new state tracking",plain(combined)) == 1
     add_recipe!(d,:intermediate,intermediate)
     named = Recipe(d,:intermediate;states=[0,1])
-    @test occursin("depends on resolved upstream",plain(named))
+    @test occursin("pure reduction of upstream dressed states",plain(named))
     @test occursin("no new state tracking",plain(graph(d,named)))
     @test occursin("Projected dimension: 1000",plain(graph(d,named)))
     @test !occursin('\n',repr(MIME"text/plain"(),final;context=:compact=>true))

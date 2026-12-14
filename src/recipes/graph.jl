@@ -78,11 +78,11 @@ function describe_graph(device, source, path = (); active = Any[])
     nextactive = vcat(active, Any[source])
     details = String[]
     parameters = resolved ? source.parameters : definition.overrides
-    !isempty(parameters) && push!(
-        details,
-        (resolved ? "resolved build values: " : "declared overrides: ") *
-        parameter_values(parameters),
-    )
+    if resolved
+        isempty(parameters) || push!(details, "resolved build values: " * parameter_values(parameters))
+    elseif !isempty(parameters)
+        append!(details, declared_override_details(parameters))
+    end
     edges = NamedTuple[]
     if definition isa Leaf
         dimension = inspection_dimension(device, definition)
@@ -124,7 +124,8 @@ end
 
 Inspect the entire upstream construction without generating operators or enforcing
 build limits. Embedded objects expand directly; supply a device to resolve saved
-names and component default dimensions. ResolvedRecipe snapshots need no device.
+names or default dimensions for unbound leaves. Device-bound recipes capture their
+initial dimensions; ResolvedRecipe snapshots need no device.
 Shared inputs expand per occurrence; only active-path cycles stop a branch.
 """
 graph(source::Union{Recipe, ResolvedRecipe}) = RecipeGraph(describe_graph(nothing, source))
@@ -162,7 +163,7 @@ function graph_node_rows!(lines, node, prefix, width; root = false)
         graph_row!(lines, prefix, (root ? "target · " : "") * node.message, width)
     end
     for detail in node.details
-        graph_row!(lines, prefix, detail, width)
+        recipe_detail_row!(lines, prefix, detail, width)
     end
     return nothing
 end

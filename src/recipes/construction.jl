@@ -5,7 +5,8 @@
 Define a model from registered components without doing numerical work. Explicit
 `inputs` aliases come first in tensor order, followed by uncovered components in
 `components` order. Uncovered components are diagonalized at their default
-dimension, or the dimension in `initial_dims`.
+dimension, or the dimension in `initial_dims`. These initial dimensions are captured
+at construction and remain stable if component defaults change.
 
 `states` selects ordered, zero-based eigenstates or dressed occupation tuples of each input, including grouped
 inputs; omitted selections retain all states. Use component keys for automatic
@@ -161,7 +162,7 @@ function CompositeRecipe(
             bindings,
             InputBinding(
                 name,
-                Leaf(component = name, dimension = get(dimensions, name, nothing), input_defaults=capture_leaf_inputs(component; defaults=device.defaults)),
+                Leaf(component = name, dimension = get(dimensions, name, component.dimension), input_defaults=capture_leaf_inputs(component; defaults=device.defaults)),
                 [name],
                 scope,
                 operators,

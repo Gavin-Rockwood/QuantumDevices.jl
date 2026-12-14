@@ -38,3 +38,17 @@
     @test history.recipe.parameters[string(ν)]==5.
     @test isequal(live.recipes[:base].variables,history.recipe.variables)
 end
+
+@testset "captured construction dimension persistence" begin
+    d = QuantumDevice(:dimension_capture_io)
+    q = add_component!(d, make_resonator(:q; dimension=3))
+    add_recipe!(d, :base, Recipe(d, [q]))
+    d.components[:q] = make_resonator(:q; dimension=5)
+    folder = joinpath(mktempdir(), "captured_dimensions")
+    save_device(folder, d)
+    restored = load_device(folder)
+    @test restored.components[:q].dimension == 5
+    @test restored.recipes[:base].inputs.q.recipe.dimension == 3
+    @test occursin("Initial dimension: 3", repr(MIME"text/plain"(), restored.recipes[:base]))
+    @test size(build(restored,:base).H.data) == (3,3)
+end

@@ -1,3 +1,30 @@
+# Declared values remain available through .parameters; display lists their names.
+function declared_override_details(parameters; heading = "declared overrides:")
+    isempty(parameters) && return [heading * " none"]
+    return vcat([heading], ["  • " * string(name) for (name, _) in ordered_parameters(parameters)])
+end
+
+function recipe_detail_row!(lines, prefix, detail, width)
+    if startswith(detail, "  • ")
+        # Parameter names can be long single tokens; keep continuation rows aligned.
+        row_prefix = prefix * "  • "
+        available = max(1, width - textwidth(row_prefix))
+        row = ""
+        for character in chop(detail; head = 4, tail = 0)
+            if !isempty(row) && textwidth(row) + textwidth(character) > available
+                push!(lines, row_prefix * row)
+                row_prefix = prefix * "    "
+                row = ""
+            end
+            row *= character
+        end
+        isempty(row) || push!(lines, row_prefix * row)
+    else
+        graph_row!(lines, prefix, detail, width)
+    end
+    return nothing
+end
+
 # Recipe summaries and planned-build displays share the graph renderer.
 function Base.show(io::IO, recipe::Leaf)
     return print(
@@ -7,7 +34,7 @@ function Base.show(io::IO, recipe::Leaf)
         ", dimension=",
         recipe.dimension,
         ", parameters=",
-        recipe.overrides,
+        sort!(string.(collect(keys(recipe.overrides)))),
         ", generator overrides=",
         length(recipe.generators),
         ", control maps=", collect(keys(recipe.control_maps)),
@@ -36,7 +63,7 @@ function Base.show(io::IO, recipe::Combine)
         ", interactions=",
         recipe.interactions,
         ", parameters=",
-        recipe.overrides,
+        sort!(string.(collect(keys(recipe.overrides)))),
         ", control maps=", collect(keys(recipe.control_maps)),
         ")",
     )
@@ -95,13 +122,14 @@ end
 function Base.show(io::IO, ::MIME"text/plain", recipe::Recipe)
     if !(recipe isa Leaf)
         get(io, :compact, false) && return show(io, recipe)
-        print(io, recipe isa Combine ? "Combine (compatibility)" : "Recipe",
-              " · components: ", coverage_description(recipe), "\n",
-              "  control maps: ", list_summary(io,keys(recipe.control_maps)), "\n",
-              "Planned build (branches are upstream inputs)\n\n")
         view = graph(recipe)
         lines = String[]
         width = displaysize(io)[2]
+        graph_row!(lines, "", (recipe isa Combine ? "Combine (compatibility)" : "Recipe") *
+                   " · components: " * coverage_description(recipe), width)
+        graph_row!(lines, "  ", "control maps: " * list_summary(io,keys(recipe.control_maps)), width)
+        graph_row!(lines, "", "Planned build (branches are upstream inputs)", width)
+        push!(lines, "")
         graph_node_rows!(lines, view.root, "", width; root = true)
         graph_lines!(lines, view.root, "", width)
         return print(io, join(lines, "\n"))
@@ -123,7 +151,9 @@ function Base.show(io::IO, ::MIME"text/plain", recipe::Recipe)
         )
     end
     push!(lines, "  control maps: " * list_summary(io,keys(recipe.control_maps)))
-    push!(lines, "  declared parameter overrides: " * parameter_values(recipe.overrides))
+    for detail in declared_override_details(recipe.overrides; heading = "declared parameter overrides:")
+        recipe_detail_row!(lines, "  ", detail, displaysize(io)[2])
+    end
     return summary_lines(io, recipe, lines)
 end
 
