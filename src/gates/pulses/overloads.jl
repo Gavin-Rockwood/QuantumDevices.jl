@@ -1,6 +1,7 @@
-function _pulse_value(p::PulseRecipe, t, sequence_time)
-    p.delay<=t<=p.delay+p.duration || return p.offset
-    local_time=t==p.delay+p.duration ? p.duration : t-p.delay
+function _pulse_value(p::PulseRecipe, t, sequence_time, placement = identity)
+    onset, stop = placement(p.delay), placement(p.delay+p.duration)
+    onset<=t<=stop || return p.offset
+    local_time = t==stop ? p.duration : clamp(t-onset,zero(p.duration),p.duration)
     return _require_finite(
         "Pulse value",
         p.offset+p.amplitude*_modulate(
@@ -11,18 +12,20 @@ function _pulse_value(p::PulseRecipe, t, sequence_time)
         ),
     )
 end
-function _pulse_value(p::PulseSequenceRecipe, t, sequence_time)
-    p.delay<=t<=p.delay+p.duration || return p.offset
-    local_time=t-p.delay
-    previous=zero(local_time)
+function _pulse_value(p::PulseSequenceRecipe, t, sequence_time, placement = identity)
+    onset, stop = placement(p.delay), placement(p.delay+p.duration)
+    onset<=t<=stop || return p.offset
+    local_time = t==stop ? p.duration : clamp(t-onset,zero(p.duration),p.duration)
+    previous = 0
     for (i, child) in enumerate(p.pulses)
-        onset=previous+child.delay
-        stop=onset+child.duration
-        if onset<=local_time && (local_time<stop || (i==length(p.pulses) && local_time==p.duration))
-            child_time=local_time==stop ? child.delay+child.duration : local_time-previous
-            return _pulse_value(child, child_time, local_time)
+        final_endpoint = i==length(p.pulses) && t==stop
+        child_placement = let previous = previous
+            x -> placement(_sequence_time_add(p.delay,_sequence_time_add(previous,x)))
         end
-        previous=stop
+        if _sequence_contains(t, child_placement, child.delay, child.duration, final_endpoint)
+            return _pulse_value(child, t, local_time, child_placement)
+        end
+        previous += child.delay+child.duration
     end
     return p.offset
 end
@@ -30,23 +33,24 @@ function (p::AbstractPulseRecipe)(t::Real)
     _require_finite_real("time", t)
     return _pulse_value(p, t, t)
 end
+function _pulse_leaf_stops(p::PulseRecipe, endpoints)
+    return sort!(unique(vcat(endpoints, p.delay .+ _validated_envelope_tstops(p.envelope, p.duration))))
+end
 """
     pulse_tstops(control)
 
 Return sorted unique physical control boundaries, joins and interpolation knots,
 including delay and nested sequence placement. Supply these times to an integrator.
 """
-pulse_tstops(p::PulseRecipe) = sort!(
-    unique(
-        vcat([p.delay, p.delay+p.duration], p.delay .+ _validated_envelope_tstops(p.envelope, p.duration)),
-    ),
-)
+pulse_tstops(p::PulseRecipe) = _pulse_leaf_stops(p, [p.delay, p.delay+p.duration])
+_sequence_child_stops(p::PulseRecipe) = _pulse_leaf_stops(p, Real[p.delay, p.delay+p.duration])
+_sequence_child_stops(p::PulseSequenceRecipe) = pulse_tstops(p)
 function pulse_tstops(p::PulseSequenceRecipe)
-    result=Real[p.delay, p.delay+p.duration]
-    start=p.delay
+    result = Real[p.delay, p.delay+p.duration]
+    start = 0
     for child in p.pulses
-        append!(result, start .+ pulse_tstops(child))
-        start+=child.delay+child.duration
+        append!(result, [_checked_sequence_time_add(p.delay,_checked_sequence_time_add(start,t)) for t in _sequence_child_stops(child)])
+        start = _checked_time_add(start,_checked_time_add(child.delay,child.duration))
     end
     return sort!(unique(result))
 end

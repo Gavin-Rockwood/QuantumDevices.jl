@@ -5,6 +5,9 @@ Sequential controls. First child delay is measured from sequence onset; each
 subsequent delay is a gap after the previous child. Gaps return sequence offset;
 active children supply their full value. Outer delay places the whole sequence.
 Internal boundaries belong to the following child, except the final endpoint.
+The last child owns the exact declared end, including fractional durations such
+as `0.1 + 0.2`. The next representable time returns the sequence offset.
+Positive gaps return the sequence offset. Recipe and compiled evaluation agree.
 """
 struct PulseSequenceRecipe{P,O,D,L} <: AbstractPulseRecipe
     pulses::P
@@ -25,3 +28,12 @@ end
 
 """Compile sequential children as a `Pulse` with a `PulseSequenceRecipe`."""
 PulseSequence(pulses...;kwargs...) = Pulse(PulseSequenceRecipe(pulses...;kwargs...))
+
+# Compare placed boundaries before subtraction, which can round across a join.
+function _sequence_contains(t, placement, delay, duration, final_endpoint::Bool)
+    return final_endpoint || placement(delay) <= t < placement(delay + duration)
+end
+
+# An exact zero gap must not change the precision of the preceding boundary.
+_sequence_time_add(previous, time) = iszero(time) ? previous : previous + time
+_checked_sequence_time_add(previous, time) = iszero(time) ? previous : _checked_time_add(previous, time)

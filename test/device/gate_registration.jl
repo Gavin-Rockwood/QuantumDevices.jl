@@ -287,3 +287,31 @@ end
     nested = Recipe(d,:idle;name=:nested)
     @test_throws ArgumentError make_hamiltonian(model,GateRecipe(nested;duration=.1);device=d)
 end
+
+@testset "register and detach merged implicit defaults" begin
+    d = QuantumDevice(:registered_merge)
+    q = add_component!(d, make_qubit(:q; frequency=5.))
+    base = Recipe(d, [q]; name=:shared_merge)
+    a, b = Symbolics.variable(:registered_a), Symbolics.variable(:registered_b)
+    function gate(name, variable, operator, value)
+        local_model = draft(base)
+        local_model.overrides[variable] = value
+        term = Interaction(:drive, variable*getproperty(local_model.inputs.q.operators, operator))
+        QuantumGate(name, GateRecipe(local_model; terms=[term], duration=.2))
+    end
+    merged = gate(:a, a, :x, .1)+gate(:b, b, :z, .2)
+    add_gate!(d, merged)
+    @test merged.model_recipe === :shared_merge
+    @test !haskey(d.recipes[:shared_merge].overrides, a)
+    @test !haskey(d.recipes[:shared_merge].overrides, b)
+    @test !haskey(d.recipes[:shared_merge].parameters, a)
+    @test !haskey(d.recipes[:shared_merge].parameters, b)
+    isolated = detach(d, merged)
+    @test isolated.model_recipe isa Recipe
+    @test isempty(isolated.model_recipe.overrides)
+    @test isolated.terms[1].defaults[a] == .1
+    @test isolated.terms[2].defaults[b] == .2
+    shifted = build(d, base; parameters=Dict(q.variables["ν"]=>4.8))
+    @test make_hamiltonian(shifted, isolated) ≈ make_hamiltonian(shifted, merged; device=d)
+    @test isolated.terms !== merged.terms
+end

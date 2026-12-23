@@ -127,3 +127,32 @@
     untracked_problem = CalibrationProblem(untracked,["drive/amplitude"],Matrix{ComplexF64}(I,2,2))
     @test CalibrationResult(untracked_problem,fake).state_keys === nothing
 end
+
+@testset "replacement calibration continuation baseline" begin
+    import SciMLBase
+    device = QuantumDevice(:continuation_baseline)
+    q = add_component!(device, make_qubit(:q; frequency = 0.))
+    recipe = Recipe(device, [q])
+    amplitude = Symbolics.variable(:continuation_amplitude)
+    term = Interaction(:drive, amplitude * recipe.inputs.q.operators.x; defaults = Dict(amplitude => 0.))
+    gate = GateRecipe(recipe; terms = [term], controls = [Control(:drive, amplitude,
+        Pulse(Constant(; duration = 1.); amplitude = .1); relative = true)])
+    prepared = build(device, gate; parameters = Dict(amplitude => .3))
+    problem = CalibrationProblem(prepared, ["drive/amplitude"], Matrix{ComplexF64}(I, 2, 2);
+        states = [(1,), (0,)], lb = [0.], ub = [.5])
+    native = (; u = [.2], retcode = SciMLBase.ReturnCode.Success)
+    result = CalibrationResult(problem, native)
+    continued = CalibrationProblem(result; model = prepared.model)
+    @test continued.initial_values == (.2,)
+    @test continued.bounds == problem.bounds
+    @test continued.state_spec.state_keys == ((1,), (0,))
+    @test continued.prepared.recipe.duration_policy === :auto
+    @test continued.prepared.parameters[amplitude] == .3
+    @test Matrix(make_hamiltonian(continued.prepared)(nothing, .5).data) ≈ .5 .* ComplexF64[0 1; 1 0]
+    @test result.provenance.prepared.parameters[amplitude] == .3
+    @test native.u == [.2]
+
+    kets = [state(prepared.model, (0,)), state(prepared.model, (1,))]
+    explicit = CalibrationProblem(prepared, ["drive/amplitude"], problem.target; states = kets)
+    @test_throws ArgumentError CalibrationProblem(CalibrationResult(explicit, native); model = prepared.model)
+end

@@ -108,7 +108,7 @@ function _compile_envelope(e::EnvelopeSequence,base,selected,duration)
         start=zero(t)
         for (i,(d,f,scale)) in enumerate(segments)
             stop=start+d(p)
-            (t<stop || i==length(segments)) && return scale(p)*f(p,t-start)
+            (t<stop || i==length(segments)) && return scale(p)*f(p,t==stop ? d(p) : t-start)
             start=stop
         end
     end

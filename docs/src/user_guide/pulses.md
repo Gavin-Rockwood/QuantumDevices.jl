@@ -227,6 +227,36 @@ Use `EnvelopeSequence` above for pieces of one envelope.
   immediate parent clock including child delay; standalone it uses input time.
 - `pulse_tstops` gives placed boundaries, joins and knots for solver stops.
 
+### Sample exact joins and the final endpoint
+
+This complete example uses two flat pulses with fractional durations in ns.
+The second child owns the join. The final child also owns the sequence's declared
+end, even when floating-point addition gives `0.30000000000000004` ns.
+
+```@example fractional_pulse_boundaries
+using QuantumDevices
+pulse = PulseSequence(
+    Pulse(Constant(; duration=0.1); amplitude=1),
+    Pulse(Constant(; duration=0.2); amplitude=2))
+stop = pulse.delay + pulse.duration
+@assert pulse(0.1) == 2
+@assert pulse(stop) == 2
+@assert pulse(nextfloat(stop)) == 0
+@assert last(pulse_tstops(pulse)) == stop
+```
+
+There is no tolerance window extending the pulse. A positive gap returns the
+sequence offset, including the preceding child's end. The next child becomes
+active at its onset. Recipe, compiled and runtime-overridden evaluations use
+the same ownership rule, also for nested sequences. `EnvelopeSequence` likewise
+passes the last piece its declared local endpoint.
+
+Recompiling a saved fractional sequence can therefore change an exact-end sample
+that previously returned the sequence offset. Preserve the original file and
+compare `pulse_tstops` and boundary samples after loading. A nonzero final drive
+is now visible to `check_endpoints`. Choose an envelope with the required physical
+endpoint.
+
 ## Custom functions, parameters and saved pulses
 
 This continuation of the pulse examples defines and edits a normalized callback:

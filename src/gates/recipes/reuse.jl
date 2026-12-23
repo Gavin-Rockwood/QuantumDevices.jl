@@ -57,7 +57,9 @@ function _check_reuse_recipe(recipe, captured::ResolvedRecipe, downstream=Dict{N
         isequal(value,captured.parameters[variable]) || _reuse_error("reference assignment for $variable differs")
     end
     if recipe isa Leaf
-        isequal(recipe.component,saved.component) && isequal(recipe.dimension,saved.dimension) || _reuse_error("leaf component or dimension differs")
+        isequal(recipe.component,saved.component) || _reuse_error("leaf component differs")
+        isnothing(recipe.dimension) || isequal(recipe.dimension,saved.dimension) ||
+            _reuse_error("leaf $(recipe.component) requests dimension $(recipe.dimension), captured dimension is $(saved.dimension)")
         Set(keys(recipe.generators)) == Set(keys(saved.generators)) || _reuse_error("generator choices differ")
         for (ref,generator) in recipe.generators
             other = saved.generators[ref]
@@ -113,8 +115,14 @@ end
 
 Compile a gate against a compatible captured model using only cached complete
 operator products. No model is built. Concrete recipe trees must agree in basis
-choices and effective explicit reference assignments; omitted assignments inherit
-`model.parameters`. Controls may replace those reference values at runtime.
+choices and effective explicit reference assignments. Omitted assignments inherit
+`model.parameters`. An omitted leaf dimension inherits the captured construction
+dimension. An explicit dimension must match. With `device`, omitted dimensions
+are captured from the current device before comparison. A six-state construction
+projected onto two states still requires construction dimension six.
+Historical captures without a recorded dimension cannot establish compatibility
+with an explicit requested dimension. Controls may replace
+reference values at runtime.
 Missing products require an explicit rebuild with the gate terms. `scalar` and
 fixed coefficient factors are folded into fresh matrices before `herm_check`,
 with the same units and cleanup semantics as `make_hamiltonian(model)`.

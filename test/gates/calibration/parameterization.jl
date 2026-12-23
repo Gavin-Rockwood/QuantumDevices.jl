@@ -206,3 +206,53 @@ parameterization_test_shape(p,u) = p.width*u
         @test isequal(restored["result"].parameterization.links["drive/duration"],T^2)
     end
 end
+
+@testset "replacement calibration gate-only baseline" begin
+    device = QuantumDevice(:replacement_baseline)
+    q = add_component!(device, make_qubit(:q; frequency = 0.))
+    recipe = Recipe(device, [q])
+    amplitude = Symbolics.variable(:replacement_amplitude)
+    term = Interaction(:drive, amplitude * recipe.inputs.q.operators.x; defaults = Dict(amplitude => 0.))
+    gate = GateRecipe(recipe; terms = [term], controls = [Control(:drive, amplitude,
+        Pulse(Constant(; duration = 1.); amplitude = .1); relative = true)])
+    prepared = build(device, gate; parameters = Dict(amplitude => .3))
+    problem = CalibrationProblem(prepared, ["drive/amplitude"], Matrix{ComplexF64}(I, 2, 2);
+        model = prepared.model, states = [(0,), (1,)])
+    @test problem.prepared.parameters[amplitude] == .3
+    @test Matrix(make_hamiltonian(problem.prepared)(nothing, .5).data) ≈ .4 .* ComplexF64[0 1; 1 0]
+    @test term.defaults[amplitude] == 0.
+    @test !haskey(prepared.model.parameters, amplitude)
+    @test prepared.parameters[amplitude] == .3
+
+    frequency = q.variables["ν"]
+    shifted = build(device, recipe; parameters = Dict(frequency => .6))
+    rebased = CalibrationProblem(prepared, ["drive/amplitude"], problem.target;
+        model = shifted, states = [(0,), (1,)])
+    @test rebased.prepared.parameters[amplitude] == .3
+    @test Matrix(make_hamiltonian(rebased.prepared)(nothing, .5).data) ≈
+        Matrix(shifted.H.data) + .4 .* ComplexF64[0 1; 1 0]
+
+    missing_term = Interaction(:drive, amplitude * recipe.inputs.q.operators.x)
+    missing_gate = GateRecipe(recipe; terms = [missing_term], controls = gate.controls)
+    missing_prepared = build(device, missing_gate; parameters = Dict(amplitude => .3))
+    @test QuantumDevices._calibration_model(missing_prepared, prepared.model).parameters[amplitude] == .3
+
+    named_gate = GateRecipe(recipe; terms = [term], controls = [Control(:drive, amplitude,
+        gate.controls[1].pulse; relative = string(amplitude))])
+    named_prepared = build(device, named_gate; parameters = Dict(amplitude => .3))
+    named_rebased = QuantumDevices._calibration_model(named_prepared, prepared.model)
+    named_hamiltonian = make_hamiltonian(named_rebased)
+    @test Matrix(named_hamiltonian(nothing, .5).data) ≈
+        .4 .* ComplexF64[0 1; 1 0]
+
+    shared = GateRecipe(recipe; terms = [Interaction(:shared, frequency * recipe.inputs.q.operators.x)],
+        controls = [Control(:drive, frequency, gate.controls[1].pulse)])
+    shared_prepared = build(device, shared; parameters = Dict(frequency => .2))
+    @test QuantumDevices._calibration_model(shared_prepared, shifted).parameters[frequency] == .6
+
+    product_term = Interaction(:product, amplitude * recipe.inputs.q.operators.x^2;
+        defaults = Dict(amplitude => 0.))
+    product_prepared = build(device, GateRecipe(recipe; terms = [product_term], controls = gate.controls);
+        parameters = Dict(amplitude => .3))
+    @test_throws r"not cached" QuantumDevices._calibration_model(product_prepared, shifted)
+end

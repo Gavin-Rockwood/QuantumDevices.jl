@@ -67,3 +67,50 @@ end
     tree=QD._resolve_physical_parameters(ramp.recipe,QD._parameter_tree(ramp.recipe),Dict("envelope/rise_time"=>2.))
     @test pulse_tstops(ramp,tree)≈pulse_tstops(rebuilt)
 end
+
+@testset "Runtime fractional sequence timing" begin
+    QD=QuantumDevices
+    for reference in (:pulse,:sequence)
+        first=Pulse(Constant(;duration=.1);amplitude=2,offset=3)
+        second=Pulse(Constant(;duration=.2),.7;amplitude=4,offset=5,reference)
+        pulse=PulseSequence(first,second;delay=.3,offset=-1)
+        path="pulses/2/duration"
+        selected=(path,)
+        callback=QD._compile_waveform(pulse.recipe,selected)
+        for duration in (.2,.25)
+            rebuilt=setpath(pulse,path,duration)
+            values=Dict(path=>duration)
+            keywords=NamedTuple{(Symbol(path),)}((duration,))
+            stop=rebuilt.delay+rebuilt.duration
+            join=.3+.1
+            for t in (.3,prevfloat(join),join,nextfloat(join),prevfloat(stop),stop,nextfloat(stop))
+                pulse_time=t==stop ? duration : t-join
+                sequence_time=t==stop ? rebuilt.duration : t-.3
+                clock=reference===:pulse ? pulse_time : sequence_time
+                expected=t<.3 || t>stop ? -1. : t<join ? 5. : 5+4cos(2pi*.7*clock)
+                @test rebuilt.recipe(t)≈expected
+                @test rebuilt(t)≈expected
+                @test pulse(t;keywords...)≈expected
+                @test callback(values,t,t)≈expected
+            end
+            resolved=QD._resolve_physical_parameters(pulse.recipe,QD._parameter_tree(pulse.recipe),values)
+            @test pulse_duration(pulse,resolved)==rebuilt.duration
+            @test pulse_tstops(pulse,resolved)==pulse_tstops(rebuilt)
+            @test last(pulse_tstops(pulse,resolved))==stop
+        end
+    end
+end
+
+@testset "Nested runtime join ownership" begin
+    inner=PulseSequence(
+        Pulse(Constant(;duration=.1);amplitude=2,offset=3),
+        Pulse(Constant(;duration=.1);amplitude=4,offset=5),
+    )
+    pulse=PulseSequence(inner;delay=.4,offset=-1)
+    rebuilt=setpath(pulse,"pulses/1/pulses/2/duration",.2)
+    keywords=NamedTuple{(Symbol("pulses/1/pulses/2/duration"),)}((.2,))
+    stop=rebuilt.delay+rebuilt.duration
+    for (t,expected) in ((prevfloat(.5),5),(.5,9),(nextfloat(.5),9),(stop,9),(nextfloat(stop),-1))
+        @test pulse(t;keywords...)==rebuilt(t)==rebuilt.recipe(t)==expected
+    end
+end

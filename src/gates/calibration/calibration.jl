@@ -84,10 +84,23 @@ function capture_derivative_settings(adtype, function_kwargs)
     return (;adtype=deepcopy(adtype), function_kwargs=captured)
 end
 
+function _gate_only_values(prepared::PreparedGate, model::NumericalModel)
+    result = Dict{Num, Number}()
+    for term in prepared.recipe.terms, variable in values(term.variables)
+        haskey(model.parameters, variable) && continue
+        value = get(prepared.parameters, variable, missing)
+        concrete_parameter_value(value) || throw(ArgumentError(
+            "gate-only input $variable requires a concrete prepared value"))
+        result[variable] = value
+    end
+    return result
+end
+
 """Rebase pulse definitions onto an existing endpoint without rebuilding its basis."""
 function _calibration_model(prepared::PreparedGate, model::NumericalModel)
     definition = draft(model.recipe.definition)
     merge!(definition.overrides,model.parameters)
+    merge!(definition.overrides, _gate_only_values(prepared, model))
     old = prepared.recipe.model_recipe
     empty!(definition.control_maps)
     merge!(definition.control_maps,old.control_maps)
@@ -134,7 +147,14 @@ SciML OptimizationFunction. Remaining keywords construct OptimizationProblem.
 untouched native solution. `solve(problem.problem, ...)` is the raw escape. AD configuration does not guarantee end-to-end AD support.
 The raw objective permits physically valid probes outside the optimization box;
 `calibrated_recipe` and acceptance still enforce bounds. No clipping is applied.
-Changing the reference recipe requires a fresh build/problem.
+With `model=`, replacement model values take precedence. Prepared values needed
+only by added gate terms survive. Unrelated old model inputs are discarded.
+For example, a gate-only baseline of 0.3 and relative pulse value of 0.1 retain
+a coefficient of 0.4 after replacement. This does not repair historical results
+that already lost an override. Reconstruct from original prepared inputs and
+explicitly validate the candidate.
+Replacing a prepared gate's reference requires explicit states. Continuation
+from a result can reuse captured state labels, but unlabeled kets require explicit states.
 """
 function CalibrationProblem(
     prepared::PreparedGate, paths, target; variables = missing, links = missing, kwargs...,

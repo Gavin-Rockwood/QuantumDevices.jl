@@ -33,14 +33,15 @@ function _resolved_envelope_stops(e::EnvelopeSequence,p,d)
 end
 function pulse_tstops(p::Union{Pulse,AbstractPulseRecipe},resolved::NamedTuple)
     r=p isa Pulse ? p.recipe : p
-    result=Real[resolved.delay,resolved.delay+pulse_duration(r,resolved)]
+    duration=pulse_duration(r,resolved)
+    result=Real[resolved.delay,_checked_time_add(resolved.delay,duration)]
     if r isa PulseRecipe
         append!(result,resolved.delay .+ _resolved_envelope_stops(r.envelope,resolved.envelope,resolved.duration))
     else
-        start=resolved.delay
+        start=0
         for (child,v) in zip(r.pulses,resolved.pulses)
-            append!(result,start .+ pulse_tstops(child,v))
-            start+=v.delay+pulse_duration(child,v)
+            append!(result,[_checked_sequence_time_add(resolved.delay,_checked_sequence_time_add(start,t)) for t in pulse_tstops(child,v)])
+            start=_checked_time_add(start,_checked_time_add(v.delay,pulse_duration(child,v)))
         end
     end
     return sort!(unique(result))

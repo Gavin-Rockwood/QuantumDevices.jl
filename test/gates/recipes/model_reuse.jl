@@ -152,3 +152,64 @@ end
     other_order = Recipe(d,[b,a];interactions=[interaction])
     @test_throws ArgumentError make_hamiltonian(model,GateRecipe(other_order;duration=1))
 end
+
+@testset "reuse inherits captured construction dimensions" begin
+    device = QuantumDevice(:reuse_dimensions)
+    add_component!(device, make_resonator(:r; dimension = 4))
+    calls = Ref(0)
+    generator = n -> begin
+        calls[] += 1
+        return QT.destroy(n)
+    end
+    generators = Dict(OperatorRef(:r, :a) => generator)
+    raw = Leaf(component = :r, generators = generators)
+    model = build(device, raw)
+    count = calls[]
+    @test count > 0
+    @test model.recipe.definition.dimension == 4
+    @test graph(model.recipe).root.dimension == 4
+    for dimension in (nothing, 4)
+        request = Leaf(component = :r, dimension = dimension, generators = generators)
+        gate = GateRecipe(request; duration = 1)
+        @test make_hamiltonian(model, gate) ≈ make_hamiltonian(model)
+        @test check_endpoints(model, gate)
+        @test calls[] == count
+    end
+    incompatible = Leaf(component = :r, dimension = 6, generators = generators)
+    @test_throws "leaf r requests dimension 6, captured dimension is 4" make_hamiltonian(
+        model, GateRecipe(incompatible; duration = 1))
+    other_owner = Leaf(component = :other, generators = Dict(OperatorRef(:other, :a) => generator))
+    @test_throws "leaf component differs" make_hamiltonian(model, GateRecipe(other_owner; duration = 1))
+    other_generator = Leaf(component = :r,
+        generators = Dict(OperatorRef(:r, :a) => (n -> QT.destroy(n))))
+    @test_throws "generator for" make_hamiltonian(model, GateRecipe(other_generator; duration = 1))
+    @test calls[] == count
+
+    nested = Combine(inputs = [Input(:mode, raw, [0, 1])])
+    nested_model = build(device, nested)
+    count = calls[]
+    @test isnothing(nested.inputs[1].recipe.dimension)
+    @test graph(nested_model.recipe).root.dimension == 2
+    @test only(graph(nested_model.recipe).root.edges).child.dimension == 4
+    nested_gate = GateRecipe(nested; duration = 1)
+    @test make_hamiltonian(nested_model, nested_gate) ≈ make_hamiltonian(nested_model)
+    @test check_endpoints(nested_model, nested_gate)
+    @test calls[] == count
+
+    # A live default is only consulted when the caller supplies the device.
+    device.components[:r] = make_resonator(:r; dimension = 6)
+    @test make_hamiltonian(model, GateRecipe(raw; duration = 1)) ≈ make_hamiltonian(model)
+    @test_throws "leaf r requests dimension 6, captured dimension is 4" make_hamiltonian(
+        model, GateRecipe(raw; duration = 1); device = device)
+    @test_throws "leaf r requests dimension 6, captured dimension is 4" make_hamiltonian(
+        nested_model, nested_gate; device = device)
+    @test calls[] == count
+
+    # Historical stored definitions may not record a construction dimension.
+    historical = ResolvedRecipe(raw, model.parameters, Pair{Symbol,ResolvedRecipe}[], Val(:stored))
+    @test isnothing(historical.definition.dimension)
+    @test isnothing(QuantumDevices._check_reuse_recipe(raw, historical))
+    explicit = Leaf(component = :r, dimension = 4, generators = generators)
+    @test_throws ArgumentError QuantumDevices._check_reuse_recipe(explicit, historical)
+    @test calls[] == count
+end

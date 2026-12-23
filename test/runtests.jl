@@ -14,6 +14,7 @@ import Symbolics
 include("fixtures/models.jl")
 include("fixtures/generator_records.jl")
 include("fixtures/device_bundles.jl")
+include("fixtures/gate_workflows.jl")
 
 @testset "QuantumDevices" begin
     # Pulse definitions and physical parameter paths.
@@ -89,6 +90,7 @@ include("fixtures/device_bundles.jl")
     include("io/safety.jl")
     include("io/transactions.jl")
     include("io/objects.jl")
+    include("io/gate_workflows.jl")
     include("utils/floquet.jl")
     include("utils/spectral_tools.jl")
 end

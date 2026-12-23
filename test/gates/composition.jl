@@ -66,3 +66,88 @@
     @test (named1+named2).model_recipe === :shared
     @test_throws ArgumentError named1+gb
 end
+
+@testset "merged defaults and scoped assignments" begin
+    QD = QuantumDevices
+    d = QuantumDevice(:merge_defaults)
+    q = add_component!(d, make_qubit(:q; frequency=5.))
+    base = Recipe(d, [q])
+    frequency = q.variables["ν"]
+    a, b = Symbolics.variable(:implicit_a), Symbolics.variable(:implicit_b)
+    function drive(name, variable, operator; model=base)
+        term = Interaction(name, variable*getproperty(model.inputs.q.operators, operator); defaults=Dict(variable=>0.))
+        pulse = Pulse(Constant(; duration=.2); amplitude=.1)
+        QuantumGate(name, GateRecipe(model; terms=[term], controls=[Control(:drive, variable, pulse)]))
+    end
+    ga, gb = drive(:a, a, :x), drive(:b, b, :z)
+    shifted = build(d, base; parameters=Dict(frequency=>4.8))
+    for merged in (ga+gb, gb+ga, ga+gb+ga)
+        @test isempty(merged.model_recipe.overrides)
+        @test isempty(merged.model_recipe.inputs.q.recipe.overrides)
+        H = make_hamiltonian(shifted, merged)
+        expected = make_hamiltonian(shifted) + .1*(shifted.operators[OperatorRef(:q, :x)] + shifted.operators[OperatorRef(:q, :z)])
+        @test H(nothing, .1) ≈ expected
+    end
+    @test QD.recipe_equivalent(ga.model_recipe, base)
+    @test QD.recipe_equivalent(gb.model_recipe, base)
+    explicit = draft(base)
+    explicit.inputs.q.recipe.overrides[frequency] = 5.
+    fixed = drive(:fixed, a, :x; model=explicit)
+    for merged in (fixed+gb, gb+fixed)
+        @test !haskey(merged.model_recipe.overrides, frequency)
+        @test merged.model_recipe.inputs.q.recipe.overrides[frequency] == 5.
+        @test_throws ArgumentError make_hamiltonian(shifted, merged)
+    end
+    # Parent assignments mask differing declarations at the same child occurrence.
+    left, right = draft(base), draft(base)
+    left.overrides[frequency] = right.overrides[frequency] = 5.
+    left.inputs.q.recipe.overrides[frequency] = 4.
+    right.inputs.q.recipe.overrides[frequency] = 6.
+    gl, gr = drive(:left, a, :x; model=left), drive(:right, b, :z; model=right)
+    @test (gl+gr).model_recipe.inputs.q.recipe.overrides[frequency] == 4.
+    @test (gr+gl).model_recipe.inputs.q.recipe.overrides[frequency] == 6.
+    @test gl.model_recipe.inputs.q.recipe.overrides[frequency] == 4.
+    @test gr.model_recipe.inputs.q.recipe.overrides[frequency] == 6.
+    other = QuantumDevice(:other_defaults)
+    other_q = add_component!(other, make_qubit(:q; frequency=6.))
+    changed = Recipe(other, [other_q])
+    @test_throws ArgumentError ga+drive(:changed, b, :z; model=changed)
+    @test isempty(ga.model_recipe.overrides)
+    @test isempty(gb.model_recipe.overrides)
+
+    # A gate-only value in the wrong owner branch cannot repair a missing source.
+    q2 = add_component!(d, make_qubit(:q2; frequency=6.))
+    pair = Recipe(d, [q, q2])
+    pair.inputs.q2.recipe.overrides[a] = .2
+    invalid = QuantumGate(:invalid, GateRecipe(pair; duration=.2,
+        terms=[Interaction(:missing, a*pair.inputs.q.operators.x)]))
+    valid_pair = Recipe(d, [q, q2])
+    valid_pair.overrides[a] = .2
+    valid = QuantumGate(:valid, GateRecipe(valid_pair; duration=.2,
+        terms=[Interaction(:present, a*valid_pair.inputs.q.operators.x)]))
+    @test_throws ArgumentError valid+invalid
+    @test invalid.model_recipe.inputs.q2.recipe.overrides[a] == .2
+    @test valid.model_recipe.overrides[a] == .2
+end
+
+@testset "merged assignments on contributing branches" begin
+    d = QuantumDevice(:branch_merge)
+    q1 = add_component!(d, make_qubit(:q1; frequency=5.))
+    q2 = add_component!(d, make_qubit(:q2; frequency=6.))
+    base = Recipe(d, [q1, q2])
+    variable = Symbolics.variable(:branch_drive)
+    function branch_gate(name, owner)
+        model = draft(base)
+        getproperty(model.inputs, owner).recipe.overrides[variable] = .2
+        term = Interaction(:drive, variable*getproperty(model.inputs, owner).operators.x)
+        QuantumGate(name, GateRecipe(model; terms=[term], duration=.2))
+    end
+    left, right = branch_gate(:left, :q1), branch_gate(:right, :q2)
+    for merged in (left+right, right+left)
+        @test isempty(merged.model_recipe.overrides)
+        @test merged.model_recipe.inputs.q1.recipe.overrides[variable] == .2
+        @test merged.model_recipe.inputs.q2.recipe.overrides[variable] == .2
+    end
+    @test isempty(left.model_recipe.inputs.q2.recipe.overrides)
+    @test isempty(right.model_recipe.inputs.q1.recipe.overrides)
+end

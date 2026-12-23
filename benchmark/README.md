@@ -1,4 +1,35 @@
-# Device loading latency
+# Performance measurements
+
+## Warmed pulse allocations
+
+Measure repeated public pulse evaluations and compiled waveform callbacks after
+warming each callback.
+
+```sh
+julia --startup-file=no --project=. benchmark/pulse_allocations.jl
+```
+
+The script reports allocated bytes for 10,000 evaluations of a scalar pulse, a
+flat sequence, a nested sequence, and a heterogeneous nested sequence with a
+carrier. Samples lie inside an active child. The carrier case uses `t = .81`
+after an outer delay of `.3`. Preallocated inputs and output storage keep setup
+and printing outside the measurement. Every result is stored and the printed
+checksum makes the evaluated values observable.
+
+The first four rows measure public `pulse(t)` calls. Rows ending in `compiled`
+measure the internal waveform callback created by
+`QuantumDevices._compile_waveform(pulse.recipe)` and called with
+`waveform(nothing, t, t)`. Callback construction happens before measurement.
+Both groups use the same warmed sample loop and output storage. Compare them
+separately to distinguish public call overhead from waveform evaluation. The
+compiled rows depend on an internal API and may need updating when it changes.
+
+Compare at least three fresh processes per revision on the same Julia version,
+environment and machine, after precompilation, with no concurrent Julia jobs.
+Compare median total bytes for each case and check that the checksums agree.
+Use these measurements to identify changes in callback allocations.
+
+## Device loading latency
 
 Measure package import, the first device load in a fresh process, and a repeated
 load separately. Run from the repository root, using a new destination folder:

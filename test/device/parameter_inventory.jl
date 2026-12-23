@@ -35,7 +35,11 @@
     @test !isdefined(QuantumDevices,:add_parameters!)
     @test !hasproperty(d,:explicit_parameters)
     @test !hasproperty(Interaction(:plain,g),:parameters)
-    @test_throws ArgumentError Interaction(:old,g;parameters=Dict(g=>.1))
+    keyword_term = Interaction(:keyword,g;parameters=Dict(g=>.1))
+    @test keyword_term.defaults[g] == .1
+    @test Interaction(:explicit,g;defaults=Dict(g=>.1)).defaults[g] == .1
+    @test_throws ArgumentError Interaction(:unknown,g;parameters=Dict(unused_g=>.1))
+    @test_throws ArgumentError Interaction(:invalid,g;defaults=Dict(g=>NaN))
 end
 
 @testset "inventory is symbolic, declaration complete, and occurrence scoped" begin

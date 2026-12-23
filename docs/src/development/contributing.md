@@ -3,12 +3,26 @@
 Activate the repository root for package work. Keep the documentation environment
 separate so tutorial-only dependencies do not become runtime dependencies.
 
+Refreshing `Manifest.toml` changes the environment fingerprint used by native
+checkpoints. Before refreshing, preserve the exact original project and manifest,
+Julia version and package source for replaying old native checkpoints. Portable
+loading retains fitted coordinates and a solution summary, without restoring the
+native optimizer object.
+
+After root dependency changes, refresh the local manifest before testing.
+
 ```sh
-julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.test()'
+julia --project=. -e 'using Pkg; Pkg.resolve(); Pkg.instantiate(); Pkg.test()'
 ```
 
 `Pkg.test()` activates test extras, including OptimizationOptimJL. Running
 `test/runtests.jl` directly from the root environment does not activate those extras.
+The root also retains OptimizationOptimJL and FiniteDiff for active local notebooks.
+
+Literate belongs to the `docs` environment. Install development tools such as
+Revise, JuliaFormatter and BenchmarkTools in a separate tooling project. Add any
+optional packages used by custom code or historical `dev` sources explicitly to
+that code's environment. Transitive dependencies are not an installation contract.
 
 Authoring rules: [documentation style](https://github.com/Gavin-Rockwood/QuantumDevices.jl/blob/dev/docs/development/documentation-style/README.md).
 Use the [project guide](https://github.com/Gavin-Rockwood/QuantumDevices.jl/blob/dev/docs/development/PROJECT_GUIDE.md) for package contracts.

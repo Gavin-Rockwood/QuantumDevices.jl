@@ -40,6 +40,11 @@ using YAML
         foreach(legacy_generator_records!,values(recipe_records))
         return context_record,recipe_records
     end
+    function omit_leaf_dimension!(records)
+        # Modern capture resolves cutoffs; these historical cases stored nothing.
+        only(values(records))["fields"]["dimension"] = Dict("tag" => "nothing")
+        return records
+    end
     function decode_migrated(context,records,gates=Dict{String,Any}())
         QD._migrate_operator_records!(context,records,gates;schema=2)
         local migration_reader=QD.RecordReader(records,Dict(),Dict(),Set(),Dict(),Dict())
@@ -58,6 +63,7 @@ using YAML
     overrides=Dict(OperatorRef(:r,:a)=>QD.annihilation_operator,OperatorRef(:r,:n)=>QD.number_operator)
     add_recipe!(override_device,:leaf,Leaf(component=:r,generators=overrides))
     context,records=legacy_context(override_device)
+    omit_leaf_dimension!(records)
     migrated,_=decode_migrated(context,records)
     @test migrated.components[:r].dimension==4
     @test migrated.recipes[:leaf].dimension==2
@@ -66,6 +72,7 @@ using YAML
     partial=QuantumDevice(:partial);add_component!(partial,make_resonator(:r;dimension=4))
     add_recipe!(partial,:leaf,Leaf(component=:r,generators=Dict(OperatorRef(:r,:n)=>QD.number_operator)))
     context,records=legacy_context(partial)
+    omit_leaf_dimension!(records)
     @test_throws ArgumentError decode_migrated(context,records)
     add_recipe!(partial,:explicit,Leaf(component=:r,dimension=3,generators=Dict(OperatorRef(:r,:n)=>QD.number_operator)))
     delete!(partial.recipes,:leaf)
@@ -100,6 +107,7 @@ using YAML
     artifact_writer=QD.RecordWriter()
     artifact=QD._encode_record(build(small,Leaf(component=:r)),artifact_writer,"artifact")
     foreach(legacy_generator_records!,values(artifact_writer.recipes))
+    omit_leaf_dimension!(artifact_writer.recipes)
     merge!(records,artifact_writer.recipes)
     @test_throws ArgumentError QD._migrate_operator_records!(context,records,Dict("model"=>artifact);schema=2)
     context,records=legacy_context(small;recipes=false)

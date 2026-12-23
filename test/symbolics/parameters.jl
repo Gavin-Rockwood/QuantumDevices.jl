@@ -69,7 +69,17 @@
     @test model.spectrum ≈ [-9,-3,3,9]
     @test_throws ArgumentError build(device,recipe;parameters=Dict(shared=>NaN))
     @test_throws ArgumentError build(device,recipe;parameters=Dict(shared=>aliases["EC"]))
-    @test_throws ArgumentError Interaction(:bad,shared*op(:left,:z),Dict(shared=>2.))
+    default_term = Interaction(:default,shared*op(:left,:z),Dict(shared=>2.))
+    @test default_term.defaults[shared] == 2.
+    default_recipe = Recipe(device,[left];interactions=[default_term])
+    default_term.defaults[shared] = 7.
+    @test build(device,default_recipe).spectrum ≈ [-4.,4.]
+    assigned_recipe = draft(default_recipe)
+    assigned_recipe.overrides[shared] = 3.
+    @test build(device,assigned_recipe).spectrum ≈ [-6.,6.]
+    @test build(device,assigned_recipe;parameters=Dict(shared=>4.)).spectrum ≈ [-8.,8.]
+    @test_throws ArgumentError Interaction(:bad,shared*op(:left,:z),Dict(aliases["EC"]=>2.))
+    @test_throws ArgumentError Interaction(:bad,shared*op(:left,:z),Dict(shared=>Inf))
     @test !hasproperty(Interaction(:missing,shared*op(:left,:z)), :parameters)
     @test_throws ArgumentError build(device,recipe;parameters=Dict(aliases["EC"]=>.25))
     @test_throws ArgumentError build(device,recipe;parameters=Dict(shared+1=>2.))

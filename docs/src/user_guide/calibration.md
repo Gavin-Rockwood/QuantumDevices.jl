@@ -279,6 +279,48 @@ next_result = solve(next_problem; maxiters=100)
 - Integrality/constraint bounds reset on coordinate changes unless supplied again.
   Adapt callbacks to the new parameter/target order; mappings are never guessed.
 
+## Replace the reference model
+
+Use `model=replacement` to keep pulse definitions while changing the reference
+basis or operating point. Supply explicit ordered `states` when starting from a
+prepared gate. The replacement must already cache every complete operator product
+needed by the added terms. Rebuild it with those terms if a product is missing.
+
+Using the setup above, build a gate-only baseline of 0.3 GHz and a 0.1-GHz
+relative drive, then reuse the original static model. This constructs a problem
+without solving it.
+
+```@example calibration_setup
+rebased_trial = setpath(trial, "drive/amplitude", 0.1)
+biased = build(device, rebased_trial; parameters=Dict(A => 0.3))
+replacement_problem = CalibrationProblem(biased, ["drive/amplitude"], target;
+    model=prepared.model, states=[(0,), (1,)])
+@assert replacement_problem.prepared.parameters[A] == 0.3
+replacement_hamiltonian = make_hamiltonian(replacement_problem.prepared)
+@assert isapprox(replacement_hamiltonian(nothing, 0.5).data[1, 2], 0.4)
+```
+
+The added term contributes `0.4 X` in the retained coordinates. A coefficient
+present in the replacement model instead takes that model's value. Inputs absent
+from both the replacement and the added terms are discarded. A control still
+requiring one fails route validation. Term defaults and the original prepared
+capture remain unchanged.
+
+`CalibrationProblem(result; model=replacement)` also retains fitted coordinates,
+bounds, mappings and duration policy. Captured occupation labels can transfer.
+Unlabeled coordinate kets require explicit states for the replacement basis.
+Model replacement alone does not validate the candidate.
+
+### Recover an affected historical calibration
+
+Older replacement-model captures may have lost a gate-only override. A saved
+zero baseline cannot reveal whether the original value was 0 or 0.3 GHz. Keep the
+old result and files, reconstruct the preparation from the original physical
+inputs and build-time overrides, then explicitly revalidate the reconstructed
+result with `validate_calibration`. Without those inputs, the missing baseline
+cannot be recovered from the artifact alone. Loading does not rewrite historical
+results or repair their provenance.
+
 ## Symbolic pulse parameterization
 
 Keep nominal pulses concrete; declare independent optimizer variables and their
@@ -348,6 +390,12 @@ Geometry and capture:
   Calibration support does not imply public scalar runtime binding for these fields.
 
 ## Capture and persistence
+
+Portable device bundles retain schema 6 and the supported migration paths.
+Migration preserves recorded values. Missing physical inputs require the original
+experiment records. Native checkpoints still require an exact environment
+fingerprint. Use the original environment for native replay or the supported
+portable workflow for transfer. See [saving and loading](persistence.md) for these distinct formats.
 
 - `settings`: evolution, derivative/function and native problem settings,
   including bounds, integrality and sense.

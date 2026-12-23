@@ -164,4 +164,36 @@ delays, offsets, carrier clocks and shapes. The result captures both definitions
 independently of later source edits, and supports the ordinary build, evolution,
 projection and fidelity APIs. This operation does not concatenate gates in time.
 
+### Keep inherited defaults reusable
+
+Addition compares both sources' effective values, but copies only their explicit
+assignments at their original scopes. If both gates inherit a 5-GHz frequency,
+the sum still inherits it. A compatible cached model at 4.8 GHz can supply the
+baseline. An explicit 5-GHz assignment, even one equal to the default, remains
+explicit and rejects reuse at 4.8 GHz. Different effective source values still
+reject addition.
+
+This complete example shows the reference behavior with idle gates. Adding
+controls follows the same assignment rules.
+
+```@example merged_gate_defaults
+using QuantumDevices
+device = QuantumDevice(:merge_defaults)
+q = add_component!(device, make_qubit(:q; frequency=5.0))
+model_recipe = Recipe(device, [q])
+frequency = q.variables["ν"]
+model = build(device, model_recipe; parameters=Dict(frequency => 4.8))
+gate_1 = QuantumGate(:first, GateRecipe(model_recipe; duration=1.0))
+gate_2 = QuantumGate(:second, GateRecipe(model_recipe; duration=2.0))
+merged = gate_1 + gate_2
+@assert make_hamiltonian(model, merged) ≈ make_hamiltonian(model)
+@assert model.parameters[frequency] == 4.8
+```
+
+Older merged artifacts may have promoted inherited defaults into explicit root
+overrides. Loading preserves those assignments. Keep the old files and recreate
+the sum from its source gate definitions to recover the intended inheritance.
+Preserve genuine explicit assignments when reconstructing the gates.
+If the sources are unavailable, the saved value alone cannot establish intent.
+
 For independent bundles, continue to [save and load](persistence.md).

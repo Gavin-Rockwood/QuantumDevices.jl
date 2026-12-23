@@ -57,14 +57,19 @@ end
 _merge_has_defaults(::Symbol) = false
 _merge_has_defaults(r::Leaf) = !isnothing(r.input_defaults)
 _merge_has_defaults(r::Recipe) = all(x -> _merge_has_defaults(x.recipe),recipe_inputs(r))
+function _merge_resolved_values(recipe)
+    resolved = resolve_recipe_inputs(recipe.model_recipe, Dict(); extra_terms=recipe.terms,
+        expressions=Sym[physical_expression(t.expression) for t in recipe.terms])
+    require_resolved_inputs(resolved)
+    return resolved.values
+end
+
 function _merge_reference_values(a,b)
     if _merge_has_defaults(a.model_recipe) && _merge_has_defaults(b.model_recipe)
-        left = resolve_recipe_inputs(a.model_recipe,Dict();extra_terms=a.terms,expressions=Sym[physical_expression(t.expression) for t in a.terms])
-        right = resolve_recipe_inputs(b.model_recipe,Dict();extra_terms=b.terms,expressions=Sym[physical_expression(t.expression) for t in b.terms])
-        require_resolved_inputs(left)
-        require_resolved_inputs(right)
-        result = Dict{Num,Number}(left.values)
-        for (variable,value) in right.values
+        left = _merge_resolved_values(a)
+        right = _merge_resolved_values(b)
+        result = Dict{Num,Number}(left)
+        for (variable,value) in right
             haskey(result,variable) && !isequal(result[variable],value) &&
                 _gate_merge_error("reference value for $variable differs")
             result[variable] = value
@@ -87,7 +92,28 @@ function _merge_reference_values(a,b)
         return nothing
     end
     compare(a.model_recipe,b.model_recipe)
-    return Dict{Num,Number}()
+    return nothing
+end
+
+function _merge_explicit_overrides!(dest::Recipe, source::Recipe)
+    function visit(left, right, downstream, path)
+        assignments = left.overrides
+        for (variable, value) in right.overrides
+            if haskey(assignments, variable)
+                isequal(assignments[variable], value) || variable in downstream ||
+                    _gate_merge_error("explicit assignment for $variable differs at $path")
+            else
+                assignments[variable] = value
+            end
+        end
+        inherited = union(downstream, keys(assignments))
+        for (l, r) in zip(recipe_inputs(left), recipe_inputs(right))
+            visit(l.recipe, r.recipe, inherited, (path..., l.name))
+        end
+        return nothing
+    end
+    visit(dest, source, Set{Num}(), ())
+    return dest
 end
 
 function _gate_control_definitions(gate)
@@ -141,6 +167,11 @@ Identical physical added terms count once; the shared static model is retained o
 No model is built or propagated. The result has no calibration result and can be
 used with `make_hamiltonian(idle_model, gate_1 + gate_2)` when the cached model
 already contains the complete operator products required by both gates.
+Implicit reference defaults remain implicit. Explicit assignments retain their
+original scope. Shared input identities must have equal effective reference values.
+For example, two inherited 5-GHz defaults allow compatible reuse at 4.8 GHz. An
+explicit 5-GHz assignment rejects that reuse. Historical merged definitions keep
+their stored overrides. Recreate them from source gates to restore inheritance.
 """
 function Base.:+(a::QuantumGate,b::QuantumGate)
     _check_merge_models(a.model_recipe,b.model_recipe)
@@ -151,7 +182,7 @@ function Base.:+(a::QuantumGate,b::QuantumGate)
     end
     reference = _merge_reference_values(a.recipe,b.recipe)
     model = a.model_recipe isa Symbol ? a.model_recipe : draft(a.model_recipe)
-    model isa Symbol || merge!(recipe_parameter_values(model),reference)
+    isnothing(reference) || _merge_explicit_overrides!(model,b.model_recipe)
     controls = Control[]
     names = Set{Symbol}()
     for gate in (a,b), control in gate.controls
@@ -182,5 +213,9 @@ function Base.:+(a::QuantumGate,b::QuantumGate)
         push!(terms,Interaction(name,expression;defaults=Dict(term.defaults),metadata=deepcopy(term.metadata)))
     end
     recipe = GateRecipe(model;controls,terms,duration=max(a.duration,b.duration))
+    if !isnothing(reference)
+        isequal(_merge_resolved_values(recipe), reference) ||
+            _gate_merge_error("merged reference values differ")
+    end
     return QuantumGate(Symbol(a.name,"_plus_",b.name),recipe)
 end

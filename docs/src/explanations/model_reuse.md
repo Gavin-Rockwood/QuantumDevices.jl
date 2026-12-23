@@ -124,6 +124,24 @@ hamiltonian =
 - `QuantumGate` compilation uses its current working recipe. Previously prepared
   gates and historical calibration captures remain independent of later edits.
 
+### Construction dimensions remain part of the capture
+
+An omitted leaf dimension inherits the captured construction dimension during
+cached compilation. For example, a resonator constructed with 6 states and then
+projected onto 2 states still requires construction dimension 6. An omitted
+request or explicit 6 can match, while explicit 2 fails. The final 2×2 matrix
+does not establish the original construction dimension.
+
+With `device=device`, the request is captured against current device defaults
+before comparison. Changing that default from 6 to 8 rejects reuse. Build a new model to change the basis.
+Generators and retained-state selections must still match in every case.
+
+Historical definitions that recorded no construction dimension retain the
+omitted/omitted compatibility path. An explicit dimension is rejected when its
+equality cannot be proved. Preserve the old model and rebuild from its original
+construction inputs when a recorded dimension is needed. Loading cannot infer
+it from a projected matrix.
+
 ## Control baselines
 
 - `relative=true` (the default) adds the captured value of the control's target once

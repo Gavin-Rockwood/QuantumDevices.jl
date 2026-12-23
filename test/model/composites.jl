@@ -93,21 +93,29 @@
     @test occursin("cycle",sprint(showerror,cycle_error))
     @test_throws ArgumentError get_hamiltonian(d,:cycle)
     @test_throws ArgumentError Recipe(d,[q1];inputs=(bad=:cycle,))
-    # Named dependencies are checked again at build, including each alias separately.
+    # Named inputs are captured at construction, independently of later registry edits.
     add_recipe!(d,:first,Leaf(component=:q1)); add_recipe!(d,:second,Leaf(component=:q2))
     named = Recipe(d,[q1,q2];inputs=(first=:first,second=:second))
     d.recipes[:first] = Leaf(component=:q2)
     d.recipes[:second] = Leaf(component=:q1)
-    @test_throws ArgumentError build(d,named)
-    # A mutable legacy dependency can introduce a cycle through an object recipe.
-    legacy = Combine(inputs=Input[])
+    @test named.inputs.first.owners == [:q1]
+    @test named.inputs.second.owners == [:q2]
+    @test build(d,named).spectrum ≈ [-5.4,-.7,.7,5.4]
+    fresh = Recipe(d,[q1,q2];inputs=(first=:first,second=:second))
+    @test fresh.inputs.first.owners == [:q2]
+    @test fresh.inputs.second.owners == [:q1]
+    @test_throws ArgumentError Recipe(d,[q1];inputs=(first=:first,))
+    # A registry replacement cannot introduce a cycle into an already captured tree.
     objectcycle = Recipe(d,[q1];inputs=(leaf=Leaf(component=:q1),))
     add_recipe!(d,:objectcycle,objectcycle)
-    # Named cycle reaches an object root and must still include a readable path.
     cyclic_legacy = Combine(inputs=[Input(:back,:objectcycle,[0])])
     objectcycle2 = Recipe(d,[q1];inputs=(link=cyclic_legacy,))
     d.recipes[:objectcycle] = objectcycle2
-    @test_throws ArgumentError build(d,objectcycle2)
+    @test build(d,objectcycle2).spectrum ≈ [-2.35]
+    # An uncaptured named dependency still resolves the current registry and rejects cycles.
+    d.recipes[:uncaptured_cycle] = Combine(inputs=[Input(:back,:uncaptured_cycle,[0])])
+    @test_throws ArgumentError build(d,:uncaptured_cycle)
+    @test_throws ArgumentError Recipe(d,[q1];inputs=(link=:uncaptured_cycle,))
 end
 
 @testset "composite parameter inheritance and provenance" begin

@@ -262,3 +262,23 @@ end
         @test all(U.data≈V.data for (U,V) in zip(replay.propagators,runtime.propagators))
     end
 end
+
+@testset "Exact sequence stops in gate preparation" begin
+    QD=QuantumDevices
+    device=QuantumDevice(:fractional_stops)
+    q=add_component!(device,make_qubit(:q;frequency=.7))
+    recipe=Recipe(device,[q])
+    pulse=PulseSequence(Pulse(Constant(;duration=.1);amplitude=0.),Pulse(Constant(;duration=.2);amplitude=.2);delay=.4)
+    gate=GateRecipe(recipe;controls=[Control(:bias,q.variables["ν"],pulse)])
+    prepared=build(device,gate)
+    @test last(pulse_tstops(prepared))==gate.duration
+    @test all(t<=gate.duration for t in pulse_tstops(prepared))
+    @test_throws ArgumentError check_endpoints(prepared)
+    paths=("bias/pulses/2/duration",)
+    runtime=QD._compile_gate_preparation(prepared.recipe,prepared.parameters,paths)(Dict(paths[1]=>.25))
+    effective=QD._effective_runtime_recipe(prepared.recipe,runtime.resolved)
+    stops=pulse_tstops(effective.controls[1].pulse,runtime.resolved[1])
+    @test last(stops)==runtime.duration==effective.duration
+    @test all(t<=runtime.duration for t in stops)
+    @test_throws ArgumentError check_endpoints(prepared.model,effective)
+end
