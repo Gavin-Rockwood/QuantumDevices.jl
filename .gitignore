@@ -15,3 +15,4 @@ AGENTS.md
 docs/.execution-cache/
 docs/src/tutorials/*_assets/
 notes
+src/graph.json
