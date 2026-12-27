@@ -118,7 +118,7 @@ function _write_bundle!(stage, bundle; native_checkpoint)
     end
     manifest = Dict(
         "format" => "quantumdevices.bundle",
-        "schema" => 6,
+        "schema" => 7,
         "root_kind" => root_kind,
         "root" => root,
         "object_nodes" => Dict(id => node.file for (id, node) in nodes),
@@ -152,7 +152,7 @@ function _read_bundle(root; include_native = false)
     end
     recipes = Dict(id => YAML.load_file(_declared_file(root, manifest, file)) for (id, file) in manifest["recipe_nodes"])
     all(recipe_fingerprint(record) == id for (id, record) in recipes) || _ioerror(root, "recipe content ID mismatch")
-    current = manifest["schema"] == 6
+    current = manifest["schema"] in (6, 7)
     kind = current ? manifest["root_kind"] : "device"
     kind in ("device", "gate", "gate_recipe", "recipe", "pulse", "pulse_recipe", "envelope", "control_map") ||
         _ioerror(root, "unknown root kind")
@@ -196,6 +196,8 @@ function _restore_bundle(root, bundle; allow_code, load_native)
         native = JLD2.load(_declared_file(root, manifest, "checkpoints/native.jld2"), "solutions")
     end
     report = NamedTuple[]
+    _migrate_legacy_physical_values!(Any[definition, values(recipes)..., values(gate_records)..., values(nodes)...];
+        schema = manifest["schema"], report)
     if manifest["schema"] < 6
         if manifest["schema"] == 1
             foreach(_migrate_control_map_records!, values(recipes))
@@ -214,7 +216,7 @@ function _restore_bundle(root, bundle; allow_code, load_native)
         return object, report
     end
     context = Base.invokelatest(_decode_record, definition, r, "device")
-    manifest["schema"] in (2, 3, 4, 5, 6) && !hasproperty(context, :control_maps) &&
+    manifest["schema"] in (2, 3, 4, 5, 6, 7) && !hasproperty(context, :control_maps) &&
         _ioerror("device", "schema 2/3/4 requires the control_maps registry field")
     device = Base.invokelatest(QuantumDevice, context)
     gates = Dict(id => Base.invokelatest(_decode_record, record, r, "gates/$id") for (id, record) in gate_records)

@@ -67,7 +67,7 @@ function _validate_saved_references(records, nodes, recipes; allow_nodes)
             if record isa AbstractDict
                 tag = get(record, "tag", nothing)
                 if tag in ("node_ref", "recipe_ref")
-                    tag == "node_ref" && !allow_nodes && _ioerror("records", "node_ref requires schema 6")
+                    tag == "node_ref" && !allow_nodes && _ioerror("records", "node_ref requires schema 6 or later")
                     id = record["id"]
                     id isa String || _ioerror("records", "reference ID must be a string")
                     key = (tag == "node_ref" ? :node : :recipe, id)

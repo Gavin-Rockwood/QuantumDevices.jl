@@ -1,13 +1,12 @@
 @testset "mathematics displays" begin
     p=Symbolics.variable(:q1_flux)
     x,y,z=op(:q1,:charge),op(:q2,:charge),op(:q3,:charge)
-    text(s)=sprint(show,s)
-    tex(s)=s isa Number ? String(latex(s)) : repr(MIME"text/latex"(),s)
+    text(s)=QuantumDevices.render_expression(s,false)
+    tex(s)=s isa Union{QuantumDevices.Sym,Number} ? String(latex(s)) : repr(MIME"text/latex"(),s)
     @test text(x-(y-z)) == "q1.charge - (q2.charge - q3.charge)"
-    @test text(x/(y*z)) == "q1.charge / (q2.charge * q3.charge)"
-    @test text((x*y)^2) == "(q1.charge * q2.charge)^2"
-    @test text((x*y)') == "(q1.charge * q2.charge)′"
-    @test occursin("\\frac",tex(x/(y-z)))
+    @test text((x*y)^2) == "q1.charge * q2.charge * q1.charge * q2.charge"
+    @test text((x*y)') == "q2.charge′ * q1.charge′"
+    @test occursin("\\frac",tex((1//2)*x))
     @test occursin("\\dagger",tex((x*y)'))
     @test occursin("\\sqrt",tex(sqrt((p))))
     @test occursin("cospi",tex(cospi(p)))
@@ -17,7 +16,7 @@
     @test occursin("\\frac{1}{2}",tex(val(1//2)))
     @test !occursin("//",tex(val(1//2)))
     @test occursin("\\mathrm{i}",tex((1+2im)*x))
-    @test occursin("(-2)",text((val(-2))^2))
+    @test text((val(-2))^2) == "-2 * -2"
     @test occursin("custom",tex(Symbolics.variable(Symbol("custom_%"))))
     @test occursin("custom",tex(Symbolics.variable(Symbol(raw"custom$dollar"))))
     @test occursin("full\\_owner",tex(op(:full_owner,:jump)))

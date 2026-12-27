@@ -6,7 +6,7 @@ Declare new parameters as `local_name => (atomic_symbol, finite_default)` and ne
 same-owner atomic operators with one-argument functions. Existing declarations,
 including a registered input component and its device, are left unchanged.
 """
-function apply_correction(component::Component, expression::Sym;
+function apply_correction(component::Component, expression::DeviceExpr;
     parameters=Dict(), operator_generators=Dict())
     variables, defaults = _correction_parameters(component, expression, parameters)
     operators, generators = _correction_operators(component, expression, operator_generators)
@@ -25,7 +25,7 @@ function _correction_parameters(component, expression, declarations)
         length(declaration) == 2 || throw(ArgumentError("parameter $name needs (atomic_symbol, finite_default)"))
         variable, value = declaration
         variable isa Num && is_parameter(variable) || throw(ArgumentError("parameter $name must be atomic"))
-        concrete_parameter_value(value) || throw(ArgumentError("parameter $name needs a finite concrete default"))
+        physical_value(value) || throw(ArgumentError("parameter $name needs a finite concrete real default"))
         variable in referenced || throw(ArgumentError("unused correction parameter $name"))
         if haskey(variables, name)
             isequal(variables[name], variable) && isequal(defaults[name], value) ||

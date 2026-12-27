@@ -13,9 +13,9 @@ struct Component
     name::Symbol
     variables::Dict{String,Num}
     parameters::Dict{String,Number}
-    operators::OperatorDeclarations{Sym}
+    operators::OperatorDeclarations{DeviceExpr}
     operator_generators::OperatorDeclarations{Function}
-    hamiltonian::Sym
+    hamiltonian::DeviceExpr
     dimension::Union{Nothing,Int}
     type::String
     label::Union{Nothing,String}
@@ -25,7 +25,7 @@ struct Component
         name isa Symbol || throw(ArgumentError("component name must be a Symbol"))
         variables = named_component_map(variables, Num, "variables")
         parameters = named_component_map(parameters, Number, "parameters")
-        operators = named_component_map(operators, Sym, "operators")
+        operators = named_component_map(operators, DeviceExpr, "operators")
         operator_generators = named_component_map(operator_generators, Function, "operator_generators")
         Set(keys(variables)) == Set(keys(parameters)) ||
             throw(ArgumentError("variables and parameters must have matching local keys"))
@@ -36,13 +36,15 @@ struct Component
             throw(ArgumentError("operator generators must be callable with a dimension"))
         all(is_parameter, values(variables)) || throw(ArgumentError("variables must be atomic Symbolics scalar variables"))
         allunique(values(variables)) || throw(ArgumentError("duplicate component parameter symbols"))
-        all(concrete_parameter_value, values(parameters)) || throw(ArgumentError("parameter values must be finite concrete numbers"))
+        all(physical_value, values(parameters)) || throw(ArgumentError("parameter values must be finite concrete real numbers"))
         for (key, expression) in operators
-            expression.expr == (:op, OperatorRef(name, Symbol(key))) ||
+            isequal(operator_reference(expression), OperatorRef(name, Symbol(key))) ||
                 throw(ArgumentError("operator $key must be the atomic operator owned by $name with that local name"))
         end
-        hamiltonian isa Sym || throw(ArgumentError("hamiltonian must be a symbolic operator expression"))
-        declared = Set(expression.expr[2] for expression in values(operators))
+        hamiltonian isa DeviceExpr || throw(ArgumentError("hamiltonian must be a symbolic operator expression"))
+        issubset(expression_owners(hamiltonian), Set([name])) ||
+            throw(ArgumentError("Hamiltonian contains foreign operator spaces"))
+        declared = Set(operator_reference(expression) for expression in values(operators))
         issubset(refs(hamiltonian, :op), declared) || throw(ArgumentError("Hamiltonian contains undeclared or foreign operators"))
         issubset(refs(hamiltonian, :param), Set(values(variables))) || throw(ArgumentError("Hamiltonian parameters must be declared in variables"))
         return new(name, variables, parameters, OperatorDeclarations(operators), OperatorDeclarations(operator_generators),
@@ -83,7 +85,7 @@ function component_parameter_values(c)
     validate_parameter_values(result)
     return result
 end
-component_operator_generators(c) = Dict{OperatorRef,Function}(c.operators[key].expr[2] => generator for (key,generator) in c.operator_generators)
+component_operator_generators(c) = Dict{OperatorRef,Function}(operator_reference(c.operators[key]) => generator for (key,generator) in c.operator_generators)
 
 # Positional declarations remain accepted for custom constructors written before
 # the named operator maps were introduced.

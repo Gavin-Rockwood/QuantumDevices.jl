@@ -24,7 +24,7 @@ function _compile_gate(model,gate,extra,values;scalar::Number=1,remove_vacuum::B
     bindings = runtime ? nothing : _compile_gate_bindings(gate,values,free_parameters;required)
     missing = setdiff(required,Set(keys(values)))
     isempty(missing) || throw(ArgumentError("missing reference values for parameters: $(join(string.(collect(missing)), ", "))"))
-    term_list = reduce(vcat,physical_terms.(expressions);init=Tuple{Tuple,Sym}[])
+    term_list = reduce(vcat,physical_terms.(expressions);init=Tuple{Tuple,Number}[])
     return compile_hamiltonian(term_list,model.operator_products,values,free,model_identity(model);
         scalar,herm_check,coefficient_bindings=bindings,
         energy_shift=remove_vacuum ? reference_vacuum_energy(model) : 0)
@@ -54,7 +54,7 @@ end
 function _compiled_control_waveform(control,values,selected;baseline=_control_baseline(control,values))
     recipe = control.pulse.recipe
     waveform = _compile_waveform(recipe,selected;base=string(control.name))
-    return (p,t) -> baseline + waveform(p,t,t)
+    return (p,t) -> _physical_runtime_value(control.target, baseline + waveform(p,t,t), t)
 end
 function _compile_gate_bindings(gate,values,paths;required=Set(keys(values)))
     selected = _runtime_gate_paths(gate,paths)
@@ -85,7 +85,8 @@ function _prepare_gate_runtime(gate,reference,paths,params;canonical=nothing,def
         _resolve_physical_parameters(r,defaults,runtime;base=string(control.name))
     end
     for (control,tree) in zip(gate.controls,resolved)
-        control.target isa ControlInput && _validate_voltage_tree(control.pulse.recipe,tree)
+        context = control.target isa ControlInput ? "mapped voltage $(control.target)" : "physical input $(control.target)"
+        _validate_voltage_tree(control.pulse.recipe,tree; context)
     end
     duration=gate.duration_policy===:auto ? maximum(v.delay+pulse_duration(c.pulse,v) for (c,v) in zip(gate.controls,resolved)) : gate.duration
     all(v.delay+pulse_duration(c.pulse,v)<=duration for (c,v) in zip(gate.controls,resolved)) || throw(ArgumentError("duration cuts off a runtime control"))

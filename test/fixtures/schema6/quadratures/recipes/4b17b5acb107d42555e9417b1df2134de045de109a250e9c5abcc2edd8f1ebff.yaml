@@ -1,0 +1,538 @@
+kind: "CompositeRecipe"
+fields:
+  name:
+    tag: "symbol"
+    value: "quadratures"
+  scope:
+    id: "s1"
+    tag: "scope"
+  components:
+    values:
+      - tag: "symbol"
+        value: "left"
+      - tag: "symbol"
+        value: "right"
+    size:
+      - 2
+    tag: "array"
+  dressing:
+    tag: "bool"
+    value: false
+  max_dimension:
+    type: "Int64"
+    tag: "number"
+    value: "1000"
+  states:
+    tag: "dict"
+    entries: []
+  inputs:
+    keys:
+      - "left"
+      - "right"
+    values:
+      - kind: "InputBinding"
+        tag: "domain"
+        fields:
+          operator_names:
+            tag: "dict"
+            entries:
+              -
+                - tag: "symbol"
+                  value: "left"
+                - values:
+                    - tag: "symbol"
+                      value: "a"
+                    - tag: "symbol"
+                      value: "n"
+                  size:
+                    - 2
+                  tag: "array"
+          name:
+            tag: "symbol"
+            value: "left"
+          scope:
+            id: "s1"
+            tag: "scope"
+          owners:
+            values:
+              - tag: "symbol"
+                value: "left"
+            size:
+              - 1
+            tag: "array"
+          recipe:
+            id: "9eb6c90ffc4eee1a9e917a384e21b156f6f41a9a3f399713d6fb7b82390ffa8d"
+            scopes: {}
+            tag: "recipe_ref"
+      - kind: "InputBinding"
+        tag: "domain"
+        fields:
+          operator_names:
+            tag: "dict"
+            entries:
+              -
+                - tag: "symbol"
+                  value: "right"
+                - values:
+                    - tag: "symbol"
+                      value: "a"
+                    - tag: "symbol"
+                      value: "n"
+                  size:
+                    - 2
+                  tag: "array"
+          name:
+            tag: "symbol"
+            value: "right"
+          scope:
+            id: "s1"
+            tag: "scope"
+          owners:
+            values:
+              - tag: "symbol"
+                value: "right"
+            size:
+              - 1
+            tag: "array"
+          recipe:
+            id: "1589d391c41af8363fdf9510a4a5b4e01969b0c1cd2615202852068cb5a0aa49"
+            scopes: {}
+            tag: "recipe_ref"
+    tag: "named_tuple"
+  parameters:
+    tag: "dict"
+    entries:
+      -
+        - metadata:
+            VariableSource:
+              values:
+                - tag: "symbol"
+                  value: "variables"
+                - tag: "symbol"
+                  value: "legacy_iq_im"
+              tag: "tuple"
+          kind: "variable"
+          name: "legacy_iq_im"
+          type: "Real"
+          tag: "scalar"
+        - type: "Float64"
+          tag: "number"
+          value: "0.01"
+      -
+        - metadata:
+            VariableSource:
+              values:
+                - tag: "symbol"
+                  value: "variables"
+                - tag: "symbol"
+                  value: "legacy_iq_re"
+              tag: "tuple"
+          kind: "variable"
+          name: "legacy_iq_re"
+          type: "Real"
+          tag: "scalar"
+        - type: "Float64"
+          tag: "number"
+          value: "0.04"
+  interactions:
+    values:
+      - kind: "Interaction"
+        tag: "domain"
+        fields:
+          variables:
+            tag: "dict"
+            entries:
+              -
+                - tag: "string"
+                  value: "legacy_iq_im"
+                - metadata:
+                    VariableSource:
+                      values:
+                        - tag: "symbol"
+                          value: "variables"
+                        - tag: "symbol"
+                          value: "legacy_iq_im"
+                      tag: "tuple"
+                  kind: "variable"
+                  name: "legacy_iq_im"
+                  type: "Real"
+                  tag: "scalar"
+              -
+                - tag: "string"
+                  value: "legacy_iq_re"
+                - metadata:
+                    VariableSource:
+                      values:
+                        - tag: "symbol"
+                          value: "variables"
+                        - tag: "symbol"
+                          value: "legacy_iq_re"
+                      tag: "tuple"
+                  kind: "variable"
+                  name: "legacy_iq_re"
+                  type: "Real"
+                  tag: "scalar"
+          metadata:
+            keys: []
+            values: []
+            tag: "named_tuple"
+          name:
+            tag: "symbol"
+            value: "quadratures"
+          defaults:
+            tag: "dict"
+            entries:
+              -
+                - metadata:
+                    VariableSource:
+                      values:
+                        - tag: "symbol"
+                          value: "variables"
+                        - tag: "symbol"
+                          value: "legacy_iq_im"
+                      tag: "tuple"
+                  kind: "variable"
+                  name: "legacy_iq_im"
+                  type: "Real"
+                  tag: "scalar"
+                - tag: "missing"
+              -
+                - metadata:
+                    VariableSource:
+                      values:
+                        - tag: "symbol"
+                          value: "variables"
+                        - tag: "symbol"
+                          value: "legacy_iq_re"
+                      tag: "tuple"
+                  kind: "variable"
+                  name: "legacy_iq_re"
+                  type: "Real"
+                  tag: "scalar"
+                - tag: "missing"
+          expression:
+            tag: "sym"
+            value:
+              values:
+                - tag: "symbol"
+                  value: "call"
+                - id: "+"
+                  tag: "operation"
+                - tag: "sym"
+                  value:
+                    values:
+                      - tag: "symbol"
+                        value: "call"
+                      - id: "*"
+                        tag: "operation"
+                      - tag: "sym"
+                        value:
+                          values:
+                            - tag: "symbol"
+                              value: "val"
+                            - metadata:
+                                VariableSource:
+                                  values:
+                                    - tag: "symbol"
+                                      value: "variables"
+                                    - tag: "symbol"
+                                      value: "legacy_iq_re"
+                                  tag: "tuple"
+                              kind: "variable"
+                              name: "legacy_iq_re"
+                              type: "Real"
+                              tag: "scalar"
+                          tag: "tuple"
+                      - tag: "sym"
+                        value:
+                          values:
+                            - tag: "symbol"
+                              value: "call"
+                            - id: "+"
+                              tag: "operation"
+                            - tag: "sym"
+                              value:
+                                values:
+                                  - tag: "symbol"
+                                    value: "call"
+                                  - id: "*"
+                                    tag: "operation"
+                                  - tag: "sym"
+                                    value:
+                                      values:
+                                        - tag: "symbol"
+                                          value: "op"
+                                        - input: "left"
+                                          scope: "s1"
+                                          physical:
+                                            name: "a"
+                                            owner: "left"
+                                            tag: "operator"
+                                          tag: "bound_operator"
+                                      tag: "tuple"
+                                  - tag: "sym"
+                                    value:
+                                      values:
+                                        - tag: "symbol"
+                                          value: "adjoint"
+                                        - tag: "sym"
+                                          value:
+                                            values:
+                                              - tag: "symbol"
+                                                value: "op"
+                                              - input: "right"
+                                                scope: "s1"
+                                                physical:
+                                                  name: "a"
+                                                  owner: "right"
+                                                  tag: "operator"
+                                                tag: "bound_operator"
+                                            tag: "tuple"
+                                      tag: "tuple"
+                                tag: "tuple"
+                            - tag: "sym"
+                              value:
+                                values:
+                                  - tag: "symbol"
+                                    value: "adjoint"
+                                  - tag: "sym"
+                                    value:
+                                      values:
+                                        - tag: "symbol"
+                                          value: "call"
+                                        - id: "*"
+                                          tag: "operation"
+                                        - tag: "sym"
+                                          value:
+                                            values:
+                                              - tag: "symbol"
+                                                value: "op"
+                                              - input: "left"
+                                                scope: "s1"
+                                                physical:
+                                                  name: "a"
+                                                  owner: "left"
+                                                  tag: "operator"
+                                                tag: "bound_operator"
+                                            tag: "tuple"
+                                        - tag: "sym"
+                                          value:
+                                            values:
+                                              - tag: "symbol"
+                                                value: "adjoint"
+                                              - tag: "sym"
+                                                value:
+                                                  values:
+                                                    - tag: "symbol"
+                                                      value: "op"
+                                                    - input: "right"
+                                                      scope: "s1"
+                                                      physical:
+                                                        name: "a"
+                                                        owner: "right"
+                                                        tag: "operator"
+                                                      tag: "bound_operator"
+                                                  tag: "tuple"
+                                            tag: "tuple"
+                                      tag: "tuple"
+                                tag: "tuple"
+                          tag: "tuple"
+                    tag: "tuple"
+                - tag: "sym"
+                  value:
+                    values:
+                      - tag: "symbol"
+                        value: "call"
+                      - id: "*"
+                        tag: "operation"
+                      - tag: "sym"
+                        value:
+                          values:
+                            - tag: "symbol"
+                              value: "val"
+                            - metadata:
+                                VariableSource:
+                                  values:
+                                    - tag: "symbol"
+                                      value: "variables"
+                                    - tag: "symbol"
+                                      value: "legacy_iq_im"
+                                  tag: "tuple"
+                              kind: "variable"
+                              name: "legacy_iq_im"
+                              type: "Real"
+                              tag: "scalar"
+                          tag: "tuple"
+                      - tag: "sym"
+                        value:
+                          values:
+                            - tag: "symbol"
+                              value: "call"
+                            - id: "-"
+                              tag: "operation"
+                            - tag: "sym"
+                              value:
+                                values:
+                                  - tag: "symbol"
+                                    value: "call"
+                                  - id: "*"
+                                    tag: "operation"
+                                  - tag: "sym"
+                                    value:
+                                      values:
+                                        - tag: "symbol"
+                                          value: "val"
+                                        - real:
+                                            tag: "bool"
+                                            value: false
+                                          imag:
+                                            tag: "bool"
+                                            value: true
+                                          tag: "complex"
+                                      tag: "tuple"
+                                  - tag: "sym"
+                                    value:
+                                      values:
+                                        - tag: "symbol"
+                                          value: "call"
+                                        - id: "*"
+                                          tag: "operation"
+                                        - tag: "sym"
+                                          value:
+                                            values:
+                                              - tag: "symbol"
+                                                value: "op"
+                                              - input: "left"
+                                                scope: "s1"
+                                                physical:
+                                                  name: "a"
+                                                  owner: "left"
+                                                  tag: "operator"
+                                                tag: "bound_operator"
+                                            tag: "tuple"
+                                        - tag: "sym"
+                                          value:
+                                            values:
+                                              - tag: "symbol"
+                                                value: "adjoint"
+                                              - tag: "sym"
+                                                value:
+                                                  values:
+                                                    - tag: "symbol"
+                                                      value: "op"
+                                                    - input: "right"
+                                                      scope: "s1"
+                                                      physical:
+                                                        name: "a"
+                                                        owner: "right"
+                                                        tag: "operator"
+                                                      tag: "bound_operator"
+                                                  tag: "tuple"
+                                            tag: "tuple"
+                                      tag: "tuple"
+                                tag: "tuple"
+                            - tag: "sym"
+                              value:
+                                values:
+                                  - tag: "symbol"
+                                    value: "call"
+                                  - id: "*"
+                                    tag: "operation"
+                                  - tag: "sym"
+                                    value:
+                                      values:
+                                        - tag: "symbol"
+                                          value: "val"
+                                        - real:
+                                            tag: "bool"
+                                            value: false
+                                          imag:
+                                            tag: "bool"
+                                            value: true
+                                          tag: "complex"
+                                      tag: "tuple"
+                                  - tag: "sym"
+                                    value:
+                                      values:
+                                        - tag: "symbol"
+                                          value: "adjoint"
+                                        - tag: "sym"
+                                          value:
+                                            values:
+                                              - tag: "symbol"
+                                                value: "call"
+                                              - id: "*"
+                                                tag: "operation"
+                                              - tag: "sym"
+                                                value:
+                                                  values:
+                                                    - tag: "symbol"
+                                                      value: "op"
+                                                    - input: "left"
+                                                      scope: "s1"
+                                                      physical:
+                                                        name: "a"
+                                                        owner: "left"
+                                                        tag: "operator"
+                                                      tag: "bound_operator"
+                                                  tag: "tuple"
+                                              - tag: "sym"
+                                                value:
+                                                  values:
+                                                    - tag: "symbol"
+                                                      value: "adjoint"
+                                                    - tag: "sym"
+                                                      value:
+                                                        values:
+                                                          - tag: "symbol"
+                                                            value: "op"
+                                                          - input: "right"
+                                                            scope: "s1"
+                                                            physical:
+                                                              name: "a"
+                                                              owner: "right"
+                                                              tag: "operator"
+                                                            tag: "bound_operator"
+                                                        tag: "tuple"
+                                                  tag: "tuple"
+                                            tag: "tuple"
+                                      tag: "tuple"
+                                tag: "tuple"
+                          tag: "tuple"
+                    tag: "tuple"
+              tag: "tuple"
+    size:
+      - 1
+    tag: "array"
+  dressing_options:
+    keys:
+      - "method"
+      - "nsteps"
+      - "thread_count"
+      - "trajectory"
+      - "degeneracy_atol"
+      - "degeneracy_rtol"
+      - "overlap_threshold"
+    values:
+      - tag: "symbol"
+        value: "quick"
+      - type: "Int64"
+        tag: "number"
+        value: "20"
+      - type: "Int64"
+        tag: "number"
+        value: "1"
+      - tag: "dressing_trajectory"
+      - type: "Float64"
+        tag: "number"
+        value: "1.0e-9"
+      - type: "Float64"
+        tag: "number"
+        value: "1.0e-10"
+      - type: "Float64"
+        tag: "number"
+        value: "0.5"
+    tag: "named_tuple"
+  control_maps:
+    tag: "dict"
+    entries: []

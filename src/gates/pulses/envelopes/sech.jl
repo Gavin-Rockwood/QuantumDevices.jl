@@ -10,12 +10,10 @@ struct Sech{T0,T1}
     Sech(::Val{:raw},width,center)=new{typeof(width),typeof(center)}(width,center)
 end
 function Sech(;duration=nothing,width,center=nothing,rise=nothing,fall=nothing)
-    _require_positive_width("duration",duration)
+    _envelope_require_positive("duration",duration)
     center===nothing && (center=duration/2)
-    _require_finite_real("width",width)
-    _require_finite_real("center",center)
-    width>0 || throw(ArgumentError("width must be positive"))
-    0<=center<=duration || throw(ArgumentError("center must lie inside duration"))
+    _envelope_require_positive("width",width)
+    _envelope_require_range("center",center,0,duration)
     return _wrap_shape(Sech(Val(:raw),width/duration,center/duration),duration,rise,fall)
 end
 Sech(x;duration=nothing,kwargs...)=Sech(;duration,width=x,kwargs...)

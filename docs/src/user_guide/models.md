@@ -48,6 +48,12 @@ operator can give a different answer. See [projection](../explanations/projectio
 
 ## Model properties
 
+- `recipe` holds the resolved definition, parameters and operator assignments.
+  Each entry in `model.recipe.inputs` pairs an input name with its resolved
+  recipe in that input's own basis.
+- `model.hamiltonian`, `model.operators` and `model.operator_products` refer
+  to the corresponding fields on `model.recipe`. This works for numerical
+  steps and [symbolic procedures](recipes.md#Mix-symbolic-and-numerical-steps).
 - `parameters`: flat read snapshot of resolved input values.
 - `H`, `hamiltonian`: numerical reference and symbolic Hamiltonian.
 - `operators`: projected operators in the model's coordinates.

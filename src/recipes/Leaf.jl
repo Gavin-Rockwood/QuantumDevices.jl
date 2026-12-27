@@ -32,8 +32,8 @@ function leaf_input_defaults(leaf::Leaf, components=Dict())
     captured = getfield(leaf,:input_defaults)
     if !isnothing(captured)
         all(is_parameter,keys(captured)) || throw(ArgumentError("captured leaf inputs must be atomic symbolic parameters"))
-        all(value->ismissing(value) || concrete_parameter_value(value),values(captured)) ||
-            throw(ArgumentError("captured leaf defaults must be finite concrete numbers or missing"))
+        all(value->ismissing(value) || physical_value(value),values(captured)) ||
+            throw(ArgumentError("captured leaf defaults must be finite concrete real numbers or missing"))
         return captured
     end
     haskey(components,leaf.component) || throw(ArgumentError(

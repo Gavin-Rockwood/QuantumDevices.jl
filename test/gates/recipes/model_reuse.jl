@@ -110,14 +110,19 @@ end
     amplitude = Symbolics.variable(:reuse_complex_drive)
     gate_recipe = draft(recipe)
     gate_recipe.overrides[amplitude] = 0.
-    term = Interaction(:complex,amplitude*op(:q,:x)+adjoint(amplitude*op(:q,:x)))
-    pulse = Pulse(Constant(;duration=1);duration=1,amplitude=.03im)
-    gate = GateRecipe(gate_recipe;terms=[term],controls=[Control(:drive,amplitude,pulse)])
+    quadrature = Symbolics.variable(:reuse_imaginary_drive)
+    gate_recipe.overrides[quadrature] = 0.
+    z = amplitude + im*quadrature
+    term = Interaction(:complex,z*op(:q,:x)+adjoint(z*op(:q,:x)))
+    pulse = Pulse(Constant(;duration=1);duration=1,amplitude=.03)
+    imaginary = Pulse(Constant(;duration=1);duration=1,amplitude=.02)
+    gate = GateRecipe(gate_recipe;terms=[term],controls=[Control(:drive,amplitude,pulse),Control(:quadrature,quadrature,imaginary)])
     prepared = build(device,gate)
     count = calls[]
     actual = make_hamiltonian(prepared.model,gate)
     @test calls[] == count
     @test actual(nothing,.5) ≈ make_hamiltonian(prepared)(nothing,.5)
+    @test actual(nothing,.5) ≈ prepared.model.H + (.03+.02im)*QT.sigmam() + (.03-.02im)*QT.sigmam()'
     @test calls[] == count
     missing = Interaction(:missing,amplitude*op(:q,:x)*adjoint(op(:q,:x)))
     @test_throws ArgumentError make_hamiltonian(prepared.model,GateRecipe(gate_recipe;terms=[missing],duration=1))

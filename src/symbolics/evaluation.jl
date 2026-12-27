@@ -1,35 +1,67 @@
-function children(s::Sym)
-    kind = s.expr[1]
-    kind == :call && return s.expr[3:end]
-    kind in (:power, :adjoint) && return (s.expr[2],)
-    return ()
+function scalar_variables(value::Complex)
+    return union(Set(Symbolics.get_variables(real(value))), Set(Symbolics.get_variables(imag(value))))
+end
+scalar_variables(value) = Set(Symbolics.get_variables(value))
+
+function refs(expression::DeviceExpr, kind)
+    kind === :op && return Set(operator_reference(atom) for atom in expression_atoms(expression))
+    kind === :param || return Set{Any}()
+    result = Set{Any}()
+    function visit(node)
+        info = expression_node(node)
+        first(info) === :val && union!(result, scalar_variables(info[2]))
+        foreach(visit, children(node))
+    end
+    visit(expression)
+    return result
 end
 
-function refs(s::Sym, kind)
-    s.expr[1] == kind && return Set([s.expr[2]])
-    kind == :param && s.expr[1] == :val && return Set(Symbolics.get_variables(s.expr[2]))
-    return union(Set{Any}(), (refs(a, kind) for a in children(s))...)
+"""Extract the native scalar coefficient of an operator-free expression."""
+function scalar_expression(expression::DeviceExpr)
+    isempty(refs(expression, :op)) && isempty(SQT.operator_factors(expression)) ||
+        throw(ArgumentError("expected scalar coefficient"))
+    return SQT.coefficient(expression)
+end
+scalar_expression(value::Number) = value
+
+function validate_evaluation_parameters(variables, parameters)
+    for parameter in variables
+        if haskey(parameters, parameter) && !physical_value(parameters[parameter])
+            throw(ArgumentError("physical input $parameter must be a finite real number"))
+        end
+    end
+    return nothing
 end
 
-"""Evaluate a symbolic tree using parameter and owner-aware operator dictionaries."""
-function evaluate(s::Sym, parameters, operators)
-    expression = s.expr
-    kind = expression[1]
-    kind == :val && return scalar_value(expression[2], parameters)
-    kind == :op && return operators[expression[2]]
-    kind == :adjoint && return adjoint(evaluate(expression[2], parameters, operators))
-    kind == :power && return evaluate(expression[2], parameters, operators) ^ expression[3]
-    return expression[2]((evaluate(a, parameters, operators) for a in expression[3:end])...)
+"""Evaluate complete ordered words using operators in a common coordinate basis."""
+function evaluate(expression::DeviceExpr, parameters, operators)
+    validate_evaluation_parameters(refs(expression, :param), parameters)
+    products = terms(expression)
+    has_support = !isempty(SQT.domain(expression))
+    unit = nothing
+    if has_support
+        isempty(operators) && throw(ArgumentError("typed operator expressions require operator bindings"))
+        first_operator = first(values(operators))
+        unit = one(first_operator)
+        all(values(operators)) do operator
+            size(operator) == size(first_operator) &&
+                (!hasproperty(first_operator, :dims) || operator.dims == first_operator.dims)
+        end || throw(ArgumentError("operator bindings must share compatible dimensions"))
+    end
+    result = has_support ? 0 * unit : 0
+    for (word, coefficient) in products
+        value = scalar_value(coefficient, parameters)
+        if isempty(word)
+            result += has_support ? value * unit : value
+        else
+            product = mapreduce(factor -> factor[2] ? adjoint(operators[factor[1]]) : operators[factor[1]], *, word)
+            result += value * product
+        end
+    end
+    return result
 end
 
-# Scalar arithmetic is delegated entirely to Symbolics; Sym owns operator order.
-function scalar_expression(s::Sym)
-    isempty(refs(s, :op)) || throw(ArgumentError("expected scalar coefficient"))
-    kind = s.expr[1]
-    kind == :val && return s.expr[2]
-    kind == :power && return scalar_expression(s.expr[2]) ^ s.expr[3]
-    kind == :adjoint && return conj(scalar_expression(s.expr[2]))
-    return s.expr[2](map(scalar_expression, s.expr[3:end])...)
+function evaluate(value::Number, parameters, operators)
+    validate_evaluation_parameters(scalar_variables(value), parameters)
+    return scalar_value(value, parameters)
 end
-
-evaluate(s::Number, parameters, operators) = scalar_value(s, parameters)

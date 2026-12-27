@@ -2,7 +2,7 @@
     r = make_resonator(:r; frequency=5.,dimension=4,label="readout",metadata=(nested=[1,2],))
     K = Symbolics.variable(:K_r)
     n = r.operators["n"]
-    correction = K / 2 * n * (n-1)
+    correction = K / 2 * n * (n-QuantumDevices.operator_identity(:r))
     corrected = apply_correction(r,correction;parameters=Dict("K"=>(K,-.02)))
     @test corrected !== r
     @test isequal(corrected.hamiltonian,r.hamiltonian+correction)
@@ -58,7 +58,9 @@
     @test_throws ArgumentError apply_correction(r,x;operator_generators=Dict("y"=>x_matrix))
     @test_throws ArgumentError apply_correction(r,n;operator_generators=Dict("n"=>x_matrix))
     @test_throws ArgumentError apply_correction(r,op(:foreign,:x);operator_generators=Dict("x"=>x_matrix))
-    bound = Sym((:op,QuantumDevices.BoundOperatorRef(gensym(:scope),:input,OperatorRef(:r,:n))))
+    @test_throws ArgumentError apply_correction(r,QuantumDevices.operator_identity(:foreign))
+    @test_throws ArgumentError apply_correction(r,0*QuantumDevices.operator_identity(:foreign))
+    bound = QuantumDevices.bound_operator(QuantumDevices.BoundOperatorRef(gensym(:scope),:input,OperatorRef(:r,:n)))
     @test_throws ArgumentError apply_correction(r,bound)
     @test Set(keys(r.operators)) == Set(["a","n"])
 end

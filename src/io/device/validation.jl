@@ -1,5 +1,8 @@
 # Validate stored coordinates and dimensions without generating operators or propagating states.
 function _validate_stored_model(model,path)
+    _validate_recipe_assignments(model.recipe.definition,model.hamiltonian,model.operators,model.operator_products,"$path/assignments")
+    model.owners == Set(collect_input_declarations(nothing,model.recipe.definition).owners) ||
+        _ioerror(path,"stored numerical model owner set differs from its recipe")
     n=size(model.H,1)
     size(model.H)==(n,n) && length(model.spectrum)==n && length(model.states)==n || _ioerror(path,"inconsistent model dimensions")
     for state in model.states
@@ -91,6 +94,7 @@ function _validate_recipe_context(recipe,device,path,active=Base.IdSet())
             allunique(input.name for input in recipe.inputs) || _ioerror(path,"duplicate input names")
             for input in recipe.inputs;_validate_recipe_context(input.recipe,device,path*"/$(input.name)",active);end
         elseif recipe isa CompositeRecipe
+            validate_recipe_procedure(recipe,path)
             all(name->haskey(device.components,name),recipe.components) || _ioerror(path,"unknown physical owner")
             for input in values(recipe.inputs);_validate_recipe_context(input.recipe,device,path*"/$(input.name)",active);end
         else

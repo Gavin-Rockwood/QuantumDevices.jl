@@ -19,7 +19,8 @@ Frequencies are GHz and times are ns.
   `relative=true` and parameter selectors because no input-voltage reference is
   captured by the physical model.
 - `Recipe` captures eligible registered maps by default. `states=Dict(:q => 0:2)`
-  retains three transmon states.
+  retains the three lowest eigenstates after diagonalizing in the default
+  101-state charge basis.
 - `free_parameters=["bias/amplitude"]` exposes the voltage amplitude for runtime
   evaluation; `params` supplies 0.15 V below.
 
@@ -37,7 +38,6 @@ using QuantumDevices
 
 q = make_flux_tunable_transmon(
     :q, 0.25, 12.0;
-    dimension=15,
     flux=0.1,
 )
 device = QuantumDevice(:experiment)
@@ -243,8 +243,8 @@ This standalone example evaluates two voltage inputs without building a model:
 
 ```julia
 using QuantumDevices
-q1 = make_flux_tunable_transmon(:q1, 0.25, 12.0; dimension=15)
-q2 = make_flux_tunable_transmon(:q2, 0.25, 12.0; dimension=15)
+q1 = make_flux_tunable_transmon(:q1, 0.25, 12.0)
+q2 = make_flux_tunable_transmon(:q2, 0.25, 12.0)
 crosstalk(voltages, parameters) = [
     0.02 + 0.4 * voltages[1] + 0.03 * voltages[2],
     0.01 - 0.02 * voltages[1] + 0.5 * voltages[2],

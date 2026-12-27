@@ -11,6 +11,7 @@ module QuantumDevices
     using LaTeXStrings
     import Latexify
     import Symbolics
+    import SymbolicQuantumTheory as SQT
     using Symbolics: Num
     using UUIDs: uuid4
     import Base: detach
@@ -35,7 +36,8 @@ module QuantumDevices
     export add_control_map!, replace_control_map!, flux_map_from_frequency, control_map_diagnostics
 
     include("recipes/recipes.jl")
-    export Recipe, Leaf, Combine, Input, ResolvedRecipe, draft
+    export Recipe, @recipe, Leaf, Combine, Input, ResolvedRecipe, draft
+    export component_algebra, derive, replay_derivation
 
     include("device/device.jl")
     export OperatorRegistry, get_operators, get_components

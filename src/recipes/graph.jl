@@ -1,7 +1,7 @@
 """A read-only description of one upstream build occurrence, independent of layout."""
 struct RecipeGraphNode
     path::Tuple
-    kind::Symbol # leaf, combine, or terminal unresolved/cyclic input
+    kind::Symbol # leaf, combine, derive, or terminal unresolved/cyclic input
     name::Union{Nothing, Symbol}
     component::Union{Nothing, Symbol}
     message::String
@@ -25,10 +25,42 @@ function inspection_dimension(device, leaf::Leaf)
 end
 
 # Describe planned execution using the same reduction classification as model assembly.
-function planned_stage_details(definition, sources)
+function planned_stage_details(definition, sources; defer_solve=false)
+    if defer_solve
+        if definition isa Leaf
+            return ["Plan: generate component operators in construction coordinates; no eigensolve at this node",
+                    "Eigensystem: deferred to downstream symbolic stage"]
+        end
+        spec = definition isa CompositeRecipe ? definition.procedure : nothing
+        if !isnothing(spec) && spec.mode === :analysis
+            return ["Plan: inspect symbolic Hamiltonian in shared input coordinates (analysis)",
+                    "Procedure systems: " * (isempty(spec.systems) ? "none" : join(string.(spec.systems), ", ")),
+                    "Build: analysis-only stage; numerical construction is unavailable"]
+        end
+        action = isnothing(spec) ? "assemble Hamiltonian from selected inputs" : "apply symbolic procedure in input coordinates"
+        details = ["Plan: $action; defer diagonalization to downstream symbolic stage",
+                   "Input selections and combinations retain their numerical boundaries",
+                   "Tracking: deferred with diagonalization"]
+        isnothing(spec) || push!(details,"Procedure systems: " * (isempty(spec.systems) ? "none" : join(string.(spec.systems), ", ")))
+        return details
+    end
     operation = recipe_stage_operation(definition, sources)
     operation === :initialize && return ["Plan: diagonalize component; initialize occupation labels (no state tracking)"]
-    if operation === :projection
+    if operation === :derive
+        spec = definition.procedure
+        if spec.mode !== :analysis && symbolic_continuation(definition)
+            return ["Plan: apply symbolic procedure in input coordinates; defer intermediate eigensolves",
+                    "Eigensystem: final symbolic stage diagonalizes the transformed Hamiltonian",
+                    "Procedure systems: " * (isempty(spec.systems) ? "none" : join(string.(spec.systems), ", ")),
+                    definition.dressing ? "Tracking: label the final symbolic Hamiltonian" : "Tracking: disabled; no occupation labels"]
+        end
+        return [spec.mode === :analysis ? "Plan: inspect symbolic Hamiltonian with captured procedure (analysis)" :
+                "Plan: derive Hamiltonian with captured procedure (same_basis); recompute eigensystem",
+                "Procedure systems: " * (isempty(spec.systems) ? "none" : join(string.(spec.systems), ", ")),
+                spec.mode === :analysis ? "Build: analysis-only stage; numerical construction is unavailable" :
+                definition.dressing ? "Tracking: recompute dressed labels for the derived Hamiltonian" :
+                "Tracking: disabled; no occupation labels"]
+    elseif operation === :projection
         return ["Plan: pure reduction of upstream dressed states",
                 "Eigensystem: reuse selected eigenstates; no new eigensolve",
                 definition.dressing ?
@@ -56,7 +88,7 @@ end
 unknown_graph(path, title) =
     RecipeGraphNode(path, :terminal, nothing, nothing, title, nothing, String[], NamedTuple[])
 # Expand each input occurrence, stopping only active-path cycles.
-function describe_graph(device, source, path = (); active = Any[])
+function describe_graph(device, source, path = (); active = Any[], defer_solve=false)
     savedname = source isa Symbol ? source : nothing
     if source isa Symbol
         isnothing(device) &&
@@ -86,7 +118,7 @@ function describe_graph(device, source, path = (); active = Any[])
     edges = NamedTuple[]
     if definition isa Leaf
         dimension = inspection_dimension(device, definition)
-        append!(details, planned_stage_details(definition, []))
+        append!(details, planned_stage_details(definition, [];defer_solve))
         return RecipeGraphNode(path, :leaf, savedname, definition.component, "", dimension, details, edges)
     elseif !(definition isa Union{CompositeRecipe, Combine})
         return unknown_graph(path, "unsupported recipe $(typeof(definition))")
@@ -104,18 +136,19 @@ function describe_graph(device, source, path = (); active = Any[])
                          device.recipes[upstream] : upstream for upstream in sources]
     dimensions = Union{Nothing, BigInt}[]
     for (index, (alias, upstream, selection)) in enumerate(zip(aliases, sources, selections))
-        child = describe_graph(device, upstream, (path..., index); active = nextactive)
+        child = describe_graph(device, upstream, (path..., index); active = nextactive,
+            defer_solve=symbolic_continuation(definition))
         push!(edges, (; name = alias, states = selection, child))
         push!(dimensions, isnothing(selection) ? child.dimension : big(length(selection)))
     end
     dimension = isempty(dimensions) || any(isnothing, dimensions) ? nothing : prod(dimensions)
-    append!(details, planned_stage_details(definition, operation_sources))
+    append!(details, planned_stage_details(definition, operation_sources;defer_solve))
     push!(
         details,
         "max_dimension: " *
         (definition.max_dimension == 0 ? "unlimited" : string(definition.max_dimension)),
     )
-    return RecipeGraphNode(path, :combine, savedname, nothing, "", dimension, details, edges)
+    return RecipeGraphNode(path, recipe_stage_operation(definition, operation_sources) === :derive ? :derive : :combine, savedname, nothing, "", dimension, details, edges)
 end
 
 """
@@ -154,9 +187,9 @@ function graph_node_rows!(lines, node, prefix, width; root = false)
         root && graph_row!(lines, prefix, "target [leaf]", width)
         graph_row!(lines, prefix, "Leaf: " * string(node.component), width)
         graph_row!(lines, prefix, "Initial dimension: " * (isnothing(node.dimension) ? "default/unknown" : dimension), width)
-    elseif node.kind === :combine
+    elseif node.kind in (:combine, :derive)
         name = isnothing(node.name) ? "" : " :" * string(node.name)
-        heading = (root ? "target " : "") * "[combine]" * name
+        heading = (root ? "target " : "") * "[" * string(node.kind) * "]" * name
         graph_row!(lines, prefix, heading, width)
         graph_row!(lines, prefix, "Projected dimension: " * dimension, width)
     else

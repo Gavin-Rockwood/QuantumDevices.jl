@@ -174,6 +174,34 @@ Gaussian has nonzero endpoints; GaussianZero subtracts that baseline.
 SineSquared/Blackman taper, while RampedFlattop has a constant middle section.
 Choose a window for the physical endpoint behavior you need.
 
+## Symbolic envelopes
+
+Envelope calls accept symbolic local time and real symbolic parameters by default.
+Local time starts at the beginning of the shape. `envelope(t)` uses its reference
+duration and `envelope(t, duration)` changes the evaluation duration.
+
+For DRAG, the Q component equals beta times the physical time derivative of the
+I component at an interior point.
+
+```@example symbolic_envelope
+using QuantumDevices
+import Symbolics
+Symbolics.@variables t T σ β
+
+envelope = DRAG(σ; duration=T, beta=β)
+field = envelope(t)
+derivative = Symbolics.expand_derivatives(Symbolics.Differential(t)(real(field)))
+point = Dict(t => 0.3, T => 1.0, σ => 0.2, β => 0.03)
+quadrature = evaluate(imag(field), point, Dict())
+derivative_quadrature = evaluate(β * derivative, point, Dict())
+@assert quadrature ≈ derivative_quadrature
+(; quadrature, derivative_quadrature)
+```
+
+Interpolation requires a concrete normalized sample grid. Slepian computes its
+weights from numerical bandwidth and sample count. A numerical `Pulse` still
+requires concrete envelope, timing and modulation data.
+
 ## Regions and short compositions
 
 Combine selected rise/fall regions with a plateau. This complete example produces

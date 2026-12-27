@@ -3,11 +3,15 @@ include("codecs.jl")
 include("records.jl")
 include("control_maps.jl")
 include("symbolics.jl")
+include("expressions.jl")
+include("procedures.jl")
+include("physical_value_migration.jl")
 include("recipes.jl")
 include("generator_migration.jl")
 include("parameter_migration.jl")
 include("recipe_input_migration.jl")
 include("quantum.jl")
+include("recipe_assignments.jl")
 include("domain.jl")
 include("analysis.jl")
 include("manifest.jl")
@@ -84,7 +88,7 @@ end
 
 Restore the root object of a complete saved device, gate, pulse, recipe or envelope
 bundle. Nested fragments depend on their root's shared files and cannot be loaded
-alone. Old schemas 1–5 remain readable as devices. Code/native trust and migration
+alone. Historical schemas 1–6 remain readable; schemas 6 and 7 support object roots. Code/native trust and migration
 report options have the same meaning as [`load_device`](@ref).
 """
 function load(folder::AbstractString; allow_code = false, load_native = false,

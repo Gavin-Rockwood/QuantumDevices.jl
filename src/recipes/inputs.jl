@@ -92,11 +92,21 @@ function retained_states(states)
 end
 
 
+# Unary symbolic stages without a selection or new interaction share their
+# input coordinates and defer intermediate diagonalization to the final stage.
+function symbolic_continuation(definition)
+    definition isa CompositeRecipe && !isnothing(definition.procedure) &&
+        isempty(definition.interactions) || return false
+    inputs = recipe_inputs(definition)
+    return length(inputs) == 1 && isnothing(only(inputs).states)
+end
+
 # Shared by execution and inspection. A single already-built recipe input with
 # no new interaction is projected; automatic leaf initialization keeps its
 # existing diagonalization/labeling path. Named inputs need device resolution.
 function recipe_stage_operation(definition, sources)
     definition isa Leaf && return :initialize
+    definition isa CompositeRecipe && !isnothing(definition.procedure) && return :derive
     length(sources) == 1 && isempty(definition.interactions) || return :combine
     upstream = only(sources)
     upstream isa ResolvedRecipe && (upstream = upstream.definition)

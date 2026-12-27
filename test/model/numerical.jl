@@ -99,7 +99,7 @@ end
     @test scalar isa QT.QobjEvo
     @test scalar(Dict(p=>2.),0.).data == (cleanedconstant+2*cleanedword).data
     @test callable(Dict(p=>(t->2.)),0.) == scalar(Dict(p=>2.),0.)
-    @test scalar(Dict(p=>1im),0.) ≈ cleanedconstant+1im*cleanedword
+    @test_throws ArgumentError scalar(Dict(p=>1im),0.)
     disabled=make_hamiltonian(model,[p];auto_time_dependence=false,herm_check=0)
     @test disabled(Dict(p=>2.),0.).data == (constant+2*operator).data
     @test make_hamiltonian(model,[p];herm_check=0)(Dict(p=>(t->2.)),0.) == disabled(Dict(p=>2.),0.)

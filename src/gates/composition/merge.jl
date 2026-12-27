@@ -20,6 +20,10 @@ function _check_merge_models(a,b)
     end
     (a isa Leaf && b isa Leaf) || (a isa CompositeRecipe && b isa CompositeRecipe) ||
         (a isa Combine && b isa Combine) || _gate_merge_error("model recipe kinds differ")
+    left_procedure, right_procedure = recipe_procedure(a), recipe_procedure(b)
+    isequal(isnothing(left_procedure) ? nothing : procedure_key(left_procedure),
+        isnothing(right_procedure) ? nothing : procedure_key(right_procedure)) ||
+        _gate_merge_error("symbolic procedures differ")
     _gate_definition_equal(a.control_maps,b.control_maps) || _gate_merge_error("control maps differ")
     if a isa Leaf
         a.component == b.component && a.dimension == b.dimension &&
@@ -59,7 +63,7 @@ _merge_has_defaults(r::Leaf) = !isnothing(r.input_defaults)
 _merge_has_defaults(r::Recipe) = all(x -> _merge_has_defaults(x.recipe),recipe_inputs(r))
 function _merge_resolved_values(recipe)
     resolved = resolve_recipe_inputs(recipe.model_recipe, Dict(); extra_terms=recipe.terms,
-        expressions=Sym[physical_expression(t.expression) for t in recipe.terms])
+        expressions=DeviceExpr[physical_expression(t.expression) for t in recipe.terms])
     require_resolved_inputs(resolved)
     return resolved.values
 end

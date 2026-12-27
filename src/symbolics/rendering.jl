@@ -81,7 +81,9 @@ function mathlabel(object, labels)
 end
 
 function number_math(value::Number, tex)
-    if value isa Complex
+    if value isa Num || value isa Complex{<:Num}
+        return tex ? parameter_label(value) : string(value)
+    elseif value isa Complex
         realpart, imaginary = real(value), imag(value)
         unit = tex ? "\\mathrm{i}" : "im"
         return "(" *
@@ -101,71 +103,85 @@ end
 paren(s, tex) = tex ? "\\left(" * s * "\\right)" : "(" * s * ")"
 # Higher precedence binds more tightly; equal-precedence right operands need grouping
 # for subtraction/division and for preserving a nested right-hand arithmetic tree.
-function render_expression(s::Sym, tex::Bool, labels = Dict(); parent = 0)
-    expression = s.expr
-    kind = expression[1]
+function render_expression(s::DeviceExpr, tex::Bool, labels = Dict(); parent = 0)
+    node = expression_node(s)
+    kind = first(node)
     precedence = 100
     if kind == :val
-        result = (expression[2] isa Num || expression[2] isa Complex{<:Num}) && tex ? (haskey(labels, expression[2]) ? mathlabel(expression[2],labels) : parameter_label(expression[2],labels)) : number_math(expression[2], tex)
-        !(expression[2] isa Num) && expression[2] isa Real && expression[2] < 0 && (precedence = 25)
+        value = node[2]
+        result = (value isa Num || value isa Complex{<:Num}) && tex ?
+            (haskey(labels, value) ? mathlabel(value, labels) : parameter_label(value, labels)) :
+            number_math(value, tex)
+        if value isa Complex{<:Num}
+            precedence = 10
+        elseif value isa Num
+            raw = Symbolics.unwrap(value)
+            if Symbolics.iscall(raw)
+                operation = Symbolics.operation(raw)
+                precedence = operation in (+, -) ? 10 : operation in (*, /) ? 20 : 30
+            end
+        elseif value isa Real && value < 0
+            precedence = 25
+        end
     elseif kind == :op
-        result = tex ? mathlabel(expression[2], labels) : sprint(show, expression[2])
+        result = tex ? mathlabel(node[2], labels) : sprint(show, node[2])
+    elseif kind == :identity
+        result = tex ? "\\hat{I}_{" * identifier(node[2]) * "}" : "I[" * string(node[2]) * "]"
     elseif kind == :power
         precedence = 30
-        base = render_expression(expression[2], tex, labels; parent = 31)
-        result = base * (tex ? "^{" * string(expression[3]) * "}" : "^" * string(expression[3]))
+        base = render_expression(node[2], tex, labels; parent = 31)
+        result = base * (tex ? "^{" * string(node[3]) * "}" : "^" * string(node[3]))
     elseif kind == :adjoint
         precedence = 40
-        operand = render_expression(expression[2], tex, labels; parent = 41)
-        result = if isempty(refs(expression[2], :op))
-            tex ? "\\overline{" * render_expression(expression[2], tex, labels) * "}" :
-            "conj(" * render_expression(expression[2], tex, labels) * ")"
-        else
+        operand = render_expression(node[2], tex, labels; parent = 41)
+        result = isempty(SQT.domain(node[2])) ?
+            (tex ? "\\overline{" * render_expression(node[2], tex, labels) * "}" :
+             "conj(" * render_expression(node[2], tex, labels) * ")") :
             operand * (tex ? "^{\\dagger}" : "′")
-        end
     elseif kind == :call
-        operation = expression[2]
-        args = expression[3:end]
-        if operation in (+, -, *, /) && length(args) == 2
+        operation, args = node[2], node[3:end]
+        if operation in (+, -, *, /) && !isempty(args)
             precedence = operation in (+, -) ? 10 : 20
-            left = render_expression(args[1], tex, labels; parent = precedence)
-            right = render_expression(args[2], tex, labels; parent = precedence + 1)
-            if operation === (/) && tex
-                result =
-                    "\\frac{" *
-                    render_expression(args[1], tex, labels) *
-                    "}{" *
-                    render_expression(args[2], tex, labels) *
-                    "}"
-            elseif operation === (*) && isequal(args[1].expr, (:val, -1))
-                result = "-" * render_expression(args[2], tex, labels; parent = 21)
+            if operation === (/) && tex && length(args) == 2
+                result = "\\frac{" * render_expression(args[1], tex, labels) * "}{" *
+                         render_expression(args[2], tex, labels) * "}"
+            elseif operation === (*) && length(args) >= 2 && isequal(expression_node(args[1]), (:val, -1))
+                tail = length(args) == 2 ? args[2] : reduce(*, args[2:end])
+                result = "-" * render_expression(tail, tex, labels; parent = 21)
+            elseif operation === (-) && length(args) == 1
+                result = "-" * render_expression(only(args), tex, labels; parent = 21)
             else
-                separator =
-                    operation === (*) ? (tex ? " \\, " : " * ") :
+                separator = operation === (*) ? (tex ? " \\, " : " * ") :
                     " " * string(nameof(operation)) * " "
-                result = left * separator * right
+                fragments = [render_expression(argument, tex, labels;
+                    parent = precedence + (i > 1 && operation in (-, /)))
+                    for (i, argument) in enumerate(args)]
+                if operation === (+)
+                    result = first(fragments)
+                    for fragment in fragments[2:end]
+                        result *= startswith(fragment, "-") ? " - " * chop(fragment; head = 1, tail = 0) : " + " * fragment
+                    end
+                else
+                    result = join(fragments, separator)
+                end
             end
         elseif operation === sqrt && length(args) == 1 && tex
             result = "\\sqrt{" * render_expression(only(args), tex, labels) * "}"
         elseif operation in (cospi, sinpi) && length(args) == 1 && tex
-            result =
-                (operation === cospi ? "\\cos" : "\\sin") *
+            result = (operation === cospi ? "\\cos" : "\\sin") *
                 paren("\\pi \\, " * render_expression(only(args), tex, labels; parent = 21), tex)
         else
-            name =
-                tex ? "\\operatorname{" * texescape(nameof(operation)) * "}" :
-                string(nameof(operation))
-            result =
-                name * paren(join((render_expression(a, tex, labels) for a in args), ", "), tex)
+            name = tex ? "\\operatorname{" * texescape(nameof(operation)) * "}" : string(nameof(operation))
+            result = name * paren(join((render_expression(a, tex, labels) for a in args), ", "), tex)
         end
     else
-        throw(ArgumentError("unsupported symbolic display node $kind"))
+        throw(ArgumentError("unsupported native symbolic display node $kind"))
     end
     return precedence < parent ? paren(result, tex) : result
 end
 
-const MathDisplayObject = Union{Sym, OperatorRef, BoundOperatorRef}
+const MathDisplayObject = Union{DeviceExpr, OperatorRef, BoundOperatorRef}
 function mathbody(object::MathDisplayObject, labels)
-    object isa Sym && return render_expression(object, true, labels)
+    object isa DeviceExpr && return render_expression(object, true, labels)
     return mathlabel(object, labels)
 end

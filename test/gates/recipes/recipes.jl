@@ -84,8 +84,19 @@
 
     complexpulse = Pulse(Constant(;duration=2);duration=2,amplitude=0.03im)
     complexterm = Interaction(:complex,amplitude*gate_recipe.inputs.f.operators.charge+adjoint(amplitude*gate_recipe.inputs.f.operators.charge))
-    complexgate = build(device,GateRecipe(gate_recipe;terms=[complexterm],controls=[Control(:complex,amplitude,complexpulse)]))
-    @test make_hamiltonian(complexgate)(nothing,1) ≈ make_hamiltonian(complexgate.model)
+    @test_throws ArgumentError build(device,GateRecipe(gate_recipe;terms=[complexterm],controls=[Control(:complex,amplitude,complexpulse)]))
+    dragpulse = Pulse(DRAG(.3;duration=2,beta=.2))
+    @test_throws ArgumentError build(device,GateRecipe(gate_recipe;terms=[drive],controls=[Control(:drag,amplitude,dragpulse)]))
+    mixedpulse = Pulse(DRAG(.3;duration=2,beta=.2), .25; amplitude=.03)
+    mixedgate = build(device,GateRecipe(gate_recipe;terms=[drive],controls=[Control(:mixed,amplitude,mixedpulse)]))
+    @test make_hamiltonian(mixedgate)(nothing,.4) ≈ mixedgate.model.H + mixedpulse(.4)*operator
+    callablepulse = Pulse(Envelope((p,t)->1+im;duration=2))
+    callablegate = build(device,GateRecipe(gate_recipe;terms=[drive],controls=[Control(:custom,amplitude,callablepulse)]))
+    @test_throws ArgumentError make_hamiltonian(callablegate)(nothing,.4)
+    imaginaryterm = Interaction(:imaginary, im*amplitude*gate_recipe.inputs.f.operators.charge + adjoint(im*amplitude*gate_recipe.inputs.f.operators.charge))
+    realpulse = Pulse(Constant(;duration=2);duration=2,amplitude=.03)
+    imaginarygate = build(device,GateRecipe(gate_recipe;terms=[imaginaryterm],controls=[Control(:quadrature,amplitude,realpulse)]))
+    @test make_hamiltonian(imaginarygate)(nothing,1) ≈ make_hamiltonian(imaginarygate.model)
     sequence = PulseSequence(Pulse(Constant(;duration=1);duration=1,offset=0.2),Pulse(Constant(;duration=2);duration=2,delay=3,offset=0.2);delay=2,offset=0.2)
     both = build(device,GateRecipe(gate_recipe;terms=[drive],controls=[Control(:flux,flux,sequence;relative=false),Control(:drive,amplitude,drivepulse)],duration=10))
     @test both.recipe.duration == 10

@@ -159,6 +159,14 @@ inherited labels and diagnostics without another solve. Changing physical inputs
 may change the selected upstream eigenvectors; compare physical observables or
 use explicit transports when comparing independently rebuilt bases.
 
+For a [symbolic procedure](../user_guide/recipes.md#Mix-symbolic-and-numerical-steps),
+prefer applying the approximation before numerical diagonalization and
+truncation. A sequence of symbolic steps preserves the current construction
+basis and the physical operator names. In particular, a rewrite on a
+single untruncated transmon keeps charge coordinates. A `retain` step
+selects eigenvectors of the Hamiltonian at that point. Subsequent
+rewrites evaluate complete operator products in that selected basis.
+
 See [model reuse](model_reuse.md) for required cached complete products and
 [state transports](state_tracking.md#When-transports-are-needed) when the selected
 upstream basis changes between samples.

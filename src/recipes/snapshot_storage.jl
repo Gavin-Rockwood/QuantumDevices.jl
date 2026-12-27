@@ -47,6 +47,7 @@ end
 
 # Supported collections are copied recursively; callables retain their identity.
 freeze_recipe_value(value::AbstractDict) = RecipeMap(value)
+freeze_recipe_value(value::UnitRange{<:Integer}) = value
 freeze_recipe_value(value::AbstractVector) = RecipeVector(value)
 freeze_recipe_value(value::AbstractArray) = RecipeArray(value)
 freeze_recipe_value(value::Tuple) = map(freeze_recipe_value, value)
@@ -55,6 +56,9 @@ freeze_recipe_value(value::Pair) =
 freeze_recipe_value(value::NamedTuple) = map(freeze_recipe_value, value)
 freeze_recipe_value(value::Function) = value
 recipe_value_stable(value::Union{Function, Number, Symbol, String}) = true
+# Native algebra trees are semantic values; inspect the public expression leaves
+# rather than SQT's mutable memoization and internal symbolic storage.
+recipe_value_stable(value::DeviceExpr) = recipe_value_stable(expression_key(value))
 recipe_value_stable(value::Union{RecipeVector, RecipeArray, RecipeMap}) = all(recipe_value_stable, value)
 # Immutable custom values are accepted only when their fields are also stable.
 function recipe_value_stable(value)

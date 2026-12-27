@@ -25,14 +25,14 @@ function _implementation_digest()
     files=sort!([joinpath(root,name) for (root,dirs,names) in walkdir(source) for name in names if endswith(name,".jl") && !endswith(name,"2.jl")])
     return recipe_fingerprint(Dict(relpath(file,source)=>_file_digest(file) for file in files))
 end
-_environment_fingerprint()=Dict("implementation"=>_implementation_digest(),"julia"=>string(VERSION),"quantumdevices"=>string(Base.pkgversion(QuantumDevices)),
+_environment_fingerprint()=Dict("implementation"=>_implementation_digest(),"julia"=>string(VERSION),"quantumdevices"=>string(Base.pkgversion(QuantumDevices)),"symbolicquantumtheory"=>string(Base.pkgversion(SQT)),
     "manifest"=>isfile(joinpath(pkgdir(QuantumDevices),"Manifest.toml")) ? _file_digest(joinpath(pkgdir(QuantumDevices),"Manifest.toml")) : "none")
 function _read_manifest(root;include_native=false)
     islink(root) && _ioerror(root,"bundle root may not be a symlink")
     manifest=YAML.load_file(_bundle_path(root,"device.yaml"))
     legacy = get(manifest, "format", nothing) == "quantumdevices.device" &&
         get(manifest, "schema", nothing) in (1, 2, 3, 4, 5)
-    current = get(manifest, "format", nothing) == "quantumdevices.bundle" && get(manifest, "schema", nothing) == 6
+    current = get(manifest, "format", nothing) == "quantumdevices.bundle" && get(manifest, "schema", nothing) in (6, 7)
     legacy || current || _ioerror(root, "unsupported bundle format/schema")
     for (relative,digest) in manifest["files"]
         file=_bundle_path(root,relative)

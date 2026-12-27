@@ -1,9 +1,16 @@
+# Runtime values belong to physical inputs even when coefficients are complex.
+function _physical_runtime_value(target, value, time)
+    physical_value(value) || throw(ArgumentError(
+        "physical input $target must return a finite concrete real value at time $time"))
+    return value
+end
+
 # Work with the installed Symbolics tree, after substituting fixed values.
 # Additions and nonlinear calls remain intact: only multiplicative factors move
 # into matrices. In particular, sin(3*x) never becomes 3*sin(x).
-function split_coefficient(coefficient::Sym, fixed, free)
+function split_coefficient(coefficient::Number, fixed, free)
     fixed_values = Dict(k=>v for (k,v) in fixed if !(k in free))
-    expression = Symbolics.substitute(scalar_expression(coefficient), fixed_values; fold=Val(true))
+    expression = Symbolics.substitute(coefficient, fixed_values; fold=Val(true))
     return split_scalar_factor(Symbolics.wrap(Symbolics.unwrap(expression)))
 end
 
@@ -51,15 +58,15 @@ function residual_coefficient_function(expression, free, auto_time_dependence)
     variables = sort!([v for v in free if v in Symbolics.get_variables(expression)]; by=string)
     compiled = Symbolics.build_function(expression, variables...; expression=Val(false))
     return auto_time_dependence ?
-        ((p,t) -> compiled((p[v](t) for v in variables)...)) :
-        ((p,t) -> compiled((p[v] for v in variables)...))
+        ((p,t) -> compiled((_physical_runtime_value(v,p[v](t),t) for v in variables)...)) :
+        ((p,t) -> compiled((_physical_runtime_value(v,p[v],t) for v in variables)...))
 end
 
 # Bound gate target accessors retain nonlinear residual arithmetic unchanged.
 function residual_coefficient_function(expression,free,bindings::AbstractDict)
     variables=sort!([v for v in free if v in Symbolics.get_variables(expression)];by=string)
     compiled=Symbolics.build_function(expression,variables...;expression=Val(false))
-    accessors=Tuple(bindings[v] for v in variables)
+    accessors=Tuple(let variable=v, callback=bindings[v]; (p,t) -> _physical_runtime_value(variable,callback(p,t),t); end for v in variables)
     return (p,t) -> compiled(map(f -> f(p,t),accessors)...)
 end
 
@@ -143,8 +150,8 @@ For each final scaled fixed operator matrix `O`, use `0.5*(O + O')` when
 `norm(O - O') < herm_check` (QuantumToolbox's trace norm for operators).
 Static conversion checks the assembled Hamiltonian once. Dynamic conversion checks
 its accumulated constant and each free-parameter term's fixed operator matrix at
-construction, never at runtime. Complex runtime coefficients can still make the
-full Hamiltonian non-Hermitian. Cached model operators are unchanged.
+construction, never at runtime. Physical runtime inputs must be finite real values. Complex literal
+coefficients and global scaling remain supported. Cached model operators are unchanged.
 The absolute threshold must be a finite nonnegative real number;
 `herm_check=0` disables cleanup.
 `remove_vacuum=true` subtracts the reference all-zero occupation state's energy

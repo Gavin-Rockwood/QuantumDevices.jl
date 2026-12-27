@@ -59,9 +59,9 @@
     coefficient = sqrt(cospi((p))^2 + sinpi((p))^2)
     @test evaluate(coefficient, Dict(p=>0.31), Dict()) ≈ 1
     @test occursin("sqrt", sprint(show, coefficient))
-    @test_throws ArgumentError cospi(op(:t, :charge))
-    @test_throws ArgumentError sinpi(op(:t, :charge))
-    @test_throws ArgumentError sqrt(op(:t, :charge))
+    @test_throws MethodError cospi(op(:t, :charge))
+    @test_throws MethodError sinpi(op(:t, :charge))
+    @test_throws MethodError sqrt(op(:t, :charge))
     interaction = Interaction(:capacitive, 0.03 * coefficient * op(:t, :charge) * op(:f, :charge))
     add_interaction!(device, interaction)
     add_recipe!(device, :t_leaf, Leaf(component=:t))

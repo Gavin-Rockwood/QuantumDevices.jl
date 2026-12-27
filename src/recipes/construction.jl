@@ -1,6 +1,8 @@
 """
+    Recipe(device, components, symbolic_procedure; kwargs...)
+    Recipe(source::Recipe, symbolic_procedure; kwargs...)
     Recipe(device, components; inputs=(;), interactions=Interaction[], initial_dims=Dict(), states=Dict(),
-           parameters=Dict(), max_dimension=1000, dressing=true, dressing_options=(;), name=...)
+           parameters=Dict(), max_dimension=1000, dressing=true, dressing_options=(;), name=..., procedure=nothing)
 
 Define a model from registered components without doing numerical work. Explicit
 `inputs` aliases come first in tensor order, followed by uncovered components in
@@ -49,11 +51,44 @@ recipe names or upstream declarations needing component lookup. For example,
 `Recipe(intermediate; states=[(i,j,k) for i in 0:4 for j in 0:4 for k in 0:4],
 max_dimension=125)` builds the full intermediate before selecting 125 labels.
 
+Pass an SQT procedure as the final positional argument or with `procedure=`.
+Its algebra inputs follow the explicit component order, or the inherited owner
+order. A zero-input procedure selects no systems. Configure `systems`, `bindings`,
+`assumptions` and `mode` directly on `Recipe`; external globals are never captured
+implicitly. Supplying a positional procedure together with `procedure=` is an error.
+Construction and graph inspection leave it dormant. `derive` runs it without
+generating matrices. An unselected unary procedure without new interactions
+preserves its input construction coordinates. Consecutive symbolic steps defer
+diagonalization until their final formula reaches a numerical boundary. `states`
+selects upstream eigenvectors before the local procedure; `Recipe(symbolic;
+states=0:2)` selects the symbolic stage's output. `@recipe` provides ordered
+notation for these symbolic, retention and combination steps.
+
 `Recipe` is also the abstract supertype of all build definitions. `Leaf`, `Combine`,
 and `Input` are lower-level compatibility interfaces.
 """
 # Public construction normalizes inputs before shared interaction/default finalization.
 Recipe(device, components; kwargs...) = CompositeRecipe(device, components; kwargs...)
+
+function Recipe(device, components, procedure; kwargs...)
+    haskey(kwargs,:procedure) && throw(ArgumentError("supply the symbolic procedure positionally or with procedure=, not both"))
+    return Recipe(device,components;procedure,kwargs...)
+end
+
+function Recipe(source::Recipe, procedure::Union{SQT.QuantumProcedure,SQT.AlgebraProcedure}; kwargs...)
+    haskey(kwargs,:procedure) && throw(ArgumentError("supply the symbolic procedure positionally or with procedure=, not both"))
+    return inherited_recipe(nothing,(;upstream=source);procedure,kwargs...)
+end
+
+function capture_recipe_procedure(source, owners; systems=nothing, bindings=(;), assumptions=(), mode=:same_basis)
+    if isnothing(source)
+        systems === nothing && bindings isa Union{NamedTuple,AbstractDict} && isempty(bindings) &&
+            assumptions === () && mode === :same_basis ||
+            throw(ArgumentError("systems, bindings, assumptions and mode require a symbolic procedure"))
+        return nothing
+    end
+    return capture_procedure_for_owners(source,owners;systems,bindings,assumptions,mode)
+end
 
 # Validate stored dressing options even when dressing is disabled.
 function validate_recipe_dressing(dressing, options)
@@ -65,9 +100,11 @@ end
 function inherited_recipe(device, inputs::NamedTuple;
                           states = Dict(), interactions = Interaction[],
                           parameters = Dict(), max_dimension::Int = 1000,
-                          dressing = true, dressing_options = (;), control_maps=:auto, name=recipe_name())
+                          dressing = true, dressing_options = (;), control_maps=:auto, name=recipe_name(), procedure=nothing,
+                          systems=nothing, bindings=(;), assumptions=(), mode=:same_basis)
     isempty(inputs) && throw(ArgumentError("inputs must be nonempty"))
     max_dimension >= 0 || throw(ArgumentError("max_dimension must be nonnegative"))
+    procedure_bindings = bindings
     scope = gensym(:recipe)
     owners = Symbol[]
     bindings = InputBinding[]
@@ -83,6 +120,7 @@ function inherited_recipe(device, inputs::NamedTuple;
         append!(owners, localowners)
         push!(bindings, InputBinding(alias, isnothing(device) ? source : copy_recipe_tree(device,source,false), localowners, scope, operators))
     end
+    procedure = capture_recipe_procedure(procedure,owners;systems,bindings=procedure_bindings,assumptions,mode)
     selections = Dict{Symbol, Any}()
     requests = if states isa AbstractDict
         states
@@ -96,7 +134,7 @@ function inherited_recipe(device, inputs::NamedTuple;
         selections[alias] = retained_states(selection)
     end
     return finish_recipe(device, owners, bindings, selections;
-        parameters, interactions, max_dimension, scope, dressing, dressing_options, control_maps, name)
+        parameters, interactions, max_dimension, scope, dressing, dressing_options, control_maps, name, procedure)
 end
 
 # Public inherited forms share finalization with explicit component construction.
@@ -119,6 +157,11 @@ function CompositeRecipe(
     dressing_options = (;),
     control_maps = :auto,
     name = recipe_name(),
+    procedure = nothing,
+    systems = nothing,
+    bindings = (;),
+    assumptions = (),
+    mode = :same_basis,
 )
     max_dimension >= 0 || throw(ArgumentError("max_dimension must be nonnegative"))
     inputs isa NamedTuple ||
@@ -126,6 +169,7 @@ function CompositeRecipe(
     names = [component_name(device, c) for c in components]
     !isempty(names) && allunique(names) ||
         throw(ArgumentError("components must be nonempty and distinct"))
+    procedure = capture_recipe_procedure(procedure,names;systems,bindings,assumptions,mode)
     scope = gensym(:recipe)
     bindings = InputBinding[]
     covered = Symbol[]
@@ -181,16 +225,18 @@ function CompositeRecipe(
         selections[alias] = retained_states(indices)
     end
     return finish_recipe(device, names, bindings, selections;
-        parameters, interactions, max_dimension, scope, dressing, dressing_options, control_maps, name)
+        parameters, interactions, max_dimension, scope, dressing, dressing_options, control_maps, name, procedure)
 end
 
 # Both public paths capture the same ordered bindings, values, interactions, and available defaults.
 function finish_recipe(device, components, bindings, states;
-                       parameters, interactions, max_dimension, scope, dressing, dressing_options, control_maps, name)
+                       parameters, interactions, max_dimension, scope, dressing, dressing_options, control_maps, name, procedure)
     recipe = CompositeRecipe(components, RecipeInputs(bindings), states,
         Dict{Num, Number}(parameters), Interaction[], max_dimension, scope, dressing, dressing_options,
-        _capture_recipe_maps(device,bindings,control_maps,components),recipe_name(name))
+        _capture_recipe_maps(device,bindings,control_maps,components),recipe_name(name),procedure)
     attach_interactions!(device, recipe, interactions)
+    operators = Dict(owner => Set(names) for binding in bindings for (owner,names) in binding.operator_names)
+    capture_procedure_refs(procedure, recipe, components, operators, ["target"])
     isnothing(device) || validate_component_input_defaults(device.components)
     return recipe
 end

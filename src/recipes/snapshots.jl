@@ -1,13 +1,59 @@
 # Rebind only operators captured in the copied node's scope.
-function copy_expression(expression::Sym, old_scope, new_scope)
-    if expression.expr[1] == :op
-        ref = expression.expr[2]
-        if ref isa BoundOperatorRef && ref.scope == old_scope
-            return Sym((:op, BoundOperatorRef(new_scope, ref.input, ref.physical)))
-        end
+function copy_expression(expression::DeviceExpr, old_scope, new_scope)
+    return map_operators(expression) do ref
+        ref isa BoundOperatorRef && ref.scope == old_scope ?
+            BoundOperatorRef(new_scope, ref.input, ref.physical) : ref
     end
-    return Sym(Tuple(item isa Sym ? copy_expression(item, old_scope, new_scope) : item
-                     for item in expression.expr))
+end
+
+# Procedure payloads are passive defining data. Rebind only this occurrence's
+# lexical operator scope, including expressions nested in explicit relations.
+_map_procedure_value(f, value) = value
+_map_procedure_value(f, value::Union{DeviceExpr,BoundOperatorRef}) = f(value)
+_map_procedure_value(f, value::Tuple) = map(item -> _map_procedure_value(f,item), value)
+_map_procedure_value(f, value::NamedTuple) = map(item -> _map_procedure_value(f,item), value)
+_map_procedure_value(f, value::Pair) = _map_procedure_value(f,first(value)) => _map_procedure_value(f,last(value))
+_map_procedure_value(f, value::AbstractDict) = Dict(_map_procedure_value(f,key) => _map_procedure_value(f,item) for (key,item) in value)
+_map_procedure_value(f, value::AbstractArray) = map(item -> _map_procedure_value(f,item), value)
+_map_procedure_value(f, value::SQT.Property) = SQT.Property(_map_procedure_value(f,value.predicate), _map_procedure_value(f,value.parameters)...)
+_map_procedure_value(f, value::SQT.Assumption) = SQT.Assumption(_map_procedure_value(f,value.subject), _map_procedure_value(f,value.property))
+_map_procedure_value(f, value::SQT.Equation) = SQT.Equation(_map_procedure_value(f,value.left), _map_procedure_value(f,value.right))
+_map_procedure_value(f, value::SQT.RewriteRule) = SQT.RewriteRule(_map_procedure_value(f,value.from), _map_procedure_value(f,value.to); premises=_map_procedure_value(f,value.premises))
+_map_procedure_value(f, value::SQT.Relations) = SQT.Relations(; assumptions=_map_procedure_value(f,value.assumptions), equations=_map_procedure_value(f,value.equations), rules=_map_procedure_value(f,value.rules))
+
+copy_recipe_procedure(::Nothing, old_scope, new_scope) = nothing
+function copy_recipe_procedure(spec::NamedTuple, old_scope, new_scope)
+    rebind(value::DeviceExpr) = copy_expression(value, old_scope, new_scope)
+    rebind(value::BoundOperatorRef) = value.scope == old_scope ? BoundOperatorRef(new_scope,value.input,value.physical) : value
+    return restore_recipe_procedure(spec.yaml, spec.systems,
+        _map_procedure_value(rebind,spec.bindings), _map_procedure_value(rebind,spec.assumptions), spec.mode)
+end
+
+function capture_procedure_refs(spec, definition, owners, operators, path)
+    isnothing(spec) && return nothing
+    spec = restore_recipe_procedure(spec)
+    all(owner -> owner in owners, spec.systems) || capture_error(path, "procedure systems must belong to this recipe")
+    function validate(value)
+        expression = value isa BoundOperatorRef ? bound_operator(value) : value
+        if spec.mode === :analysis
+            for reference in refs(expression,:op)
+                reference isa BoundOperatorRef || continue
+                capture_operator_refs((;expression=bound_operator(reference)), definition, owners, operators, path; local_scope=false)
+            end
+        else
+            capture_operator_refs((;expression), definition, owners, operators, path; local_scope=false)
+        end
+        return value
+    end
+    _map_procedure_value(validate,spec.bindings)
+    _map_procedure_value(validate,spec.assumptions)
+    return nothing
+end
+
+validate_recipe_procedure(recipe::Recipe, path) = nothing
+function validate_recipe_procedure(recipe::CompositeRecipe, path)
+    operators = Dict(owner => Set(names) for binding in recipe.inputs for (owner,names) in binding.operator_names)
+    return capture_procedure_refs(recipe.procedure,recipe,recipe.components,operators,[string(path)])
 end
 
 # Snapshot collections are frozen; editable drafts thaw the same captured values.
@@ -69,6 +115,8 @@ end
 
 # Local interactions require scoped operators; gate additions may use physical refs.
 function capture_operator_refs(interaction, definition, owners, operators, path; local_scope)
+    issubset(expression_owners(interaction.expression), Set(owners)) ||
+        capture_error(path, "interaction has operator spaces outside selected inputs")
     for ref in refs(interaction.expression, :op)
         ref isa Union{OperatorRef, BoundOperatorRef} || capture_error(path, "invalid operator reference")
         if ref isa BoundOperatorRef
@@ -95,7 +143,8 @@ function copy_recipe_tree(device, source, frozen; components = Dict{Symbol, Comp
     copied = capture_recipe_tree(device, source, frozen, Any[], ["target"], components).recipe
     isnothing(name) && return copied
     # Only the root receives the registry name; upstream recipe names are kept.
-    return Base.typename(typeof(copied)).wrapper((getfield(copied,field) for field in fieldnames(typeof(copied)) if field !== :name)...,recipe_name(name))
+    return Base.typename(typeof(copied)).wrapper((field === :name ? recipe_name(name) : getfield(copied,field)
+        for field in fieldnames(typeof(copied)))...)
 end
 
 # Copy and structural validation share one contextual traversal. Child declarations
@@ -223,12 +272,14 @@ function capture_recipe_tree(device, source, frozen, active, path, components)
             old_scope = composite ? definition.scope : nothing, new_scope = scope, device))
     end
     if composite
+        capture_procedure_refs(definition.procedure, definition, owners, operators, path)
         captured = CompositeRecipe(
             frozen ? RecipeVector(definition.components) : collect(Symbol, definition.components),
             RecipeInputs(copied), frozen ? RecipeMap(states) : states,
             parameters, frozen ? RecipeVector(interactions) : interactions,
             definition.max_dimension, scope, definition.dressing, definition.dressing_options,
-            _copy_recipe_maps(device,definition.control_maps,owners,frozen),definition.name)
+            _copy_recipe_maps(device,definition.control_maps,owners,frozen),definition.name,
+            copy_recipe_procedure(definition.procedure, definition.scope, scope))
     else
         captured = Combine(frozen ? RecipeVector(copied) : Input[copied...],
             frozen ? RecipeVector(interactions) : Union{Symbol, Interaction}[interactions...],

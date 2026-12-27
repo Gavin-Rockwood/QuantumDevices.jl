@@ -1,17 +1,27 @@
-"""An ephemeral construction-basis capture of a persistent recipe.
+"""An ephemeral numerical model backed by its resolved recipe's operator assignments.
 
-H is the stored reference QuantumObject, assembled and cleaned once at build
-using the default numerical cleanup threshold. Operators, complete products, and
-energy-ordered eigenstates share its coordinates. Explicit downstream projection
-creates a new basis. Arrays retain ordinary mutability; H is an independent
-captured reference, not a live view recomputed after cache mutations.
+`H` is the reference Hamiltonian assembled and cleaned once at build. The recipe
+owns the symbolic `hamiltonian`, public `operators`, and complete
+`operator_products`; model properties alias those same objects. Every upstream
+recipe retains its own assignments in its own coordinates. Numerical arrays and
+QuantumObjects keep ordinary mutability.
 """
-struct NumericalModel{D <: DressedStates}
-    recipe::ResolvedRecipe
+struct NumericalModel{D <: DressedStates, R <: ResolvedRecipe}
+    recipe::R
     H::QuantumObject
     eigensystem::D
-    operators::Dict{OperatorRef,QuantumObject}
-    hamiltonian::Sym
     owners::Set{Symbol}
-    operator_products::Dict{Tuple,QuantumObject}
+    function NumericalModel(recipe::ResolvedRecipe,H,eigensystem::D,owners) where {D <: DressedStates}
+        isnothing(recipe.hamiltonian) && throw(ArgumentError(
+            "numerical model requires operator assignments on its resolved recipe"))
+        return new{D,typeof(recipe)}(recipe,H,eigensystem,owners)
+    end
+end
+
+# Retain the existing constructor used by numerical fixtures and historical IO.
+# The cheap capture shares each assignment object without copying its cache.
+function NumericalModel(recipe::ResolvedRecipe,H::QuantumObject,eigensystem::DressedStates,
+    operators::AbstractDict,hamiltonian::DeviceExpr,owners::Set{Symbol},operator_products::AbstractDict)
+    assigned = ResolvedRecipe(recipe;hamiltonian,operators,operator_products)
+    return NumericalModel(assigned,H,eigensystem,owners)
 end

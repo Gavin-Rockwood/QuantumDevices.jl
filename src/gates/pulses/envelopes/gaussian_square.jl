@@ -10,11 +10,9 @@ struct GaussianSquare{T0,T1}
     GaussianSquare(::Val{:raw},sigma,ramp_time)=new{typeof(sigma),typeof(ramp_time)}(sigma,ramp_time)
 end
 function GaussianSquare(;duration=nothing,sigma,ramp_time=2sigma,rise=nothing,fall=nothing)
-    _require_positive_width("duration",duration)
-    _require_finite_real("sigma",sigma)
-    _require_finite_real("ramp_time",ramp_time)
-    sigma>0 || throw(ArgumentError("sigma must be positive"))
-    0<=ramp_time<=duration/2 || throw(ArgumentError("Both ramps must fit duration"))
+    _envelope_require_positive("duration",duration)
+    _envelope_require_positive("sigma",sigma)
+    _envelope_require_range("ramp_time",ramp_time,0,duration/2)
     return _wrap_shape(GaussianSquare(Val(:raw),sigma/duration,ramp_time/duration),duration,rise,fall)
 end
 GaussianSquare(x;duration=nothing,kwargs...)=GaussianSquare(;duration,sigma=x,kwargs...)
@@ -23,8 +21,16 @@ _shape_from_physical(::GaussianSquare,p,d)=GaussianSquare(;duration=d,sigma=p.si
 
 _shape_tstops(s::GaussianSquare)=iszero(s.ramp_time) ? () : (s.ramp_time,1-s.ramp_time)
 
+_envelope_symbolic(s::GaussianSquare)=_envelope_symbolic((s.sigma,s.ramp_time))
 function _shape_value(shape::GaussianSquare, t)
     r = shape.ramp_time
+    if _envelope_symbolic((t,shape.sigma,r))
+        distance = _envelope_ifelse(t<=.5,t,1-t)
+        edge_distance = _envelope_ifelse(r==0,zero(t),_envelope_ifelse(distance>=r,r,distance))
+        edge = _zero_gaussian(shape.sigma,edge_distance,2*_envelope_safe_divisor(r))
+        plateau = _envelope_or(r==0,distance>=r)
+        return _envelope_ifelse(plateau,one(t),edge)
+    end
     iszero(r) && return one(float(t))
     r <= t <= 1-r && return one(float(t))
     distance = min(t, 1-t)

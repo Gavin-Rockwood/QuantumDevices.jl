@@ -1,10 +1,10 @@
 """Device-owned physical operator index. Index by component name or individual operator."""
 struct OperatorRegistry
-    by_component::Dict{Symbol,OperatorDeclarations{Sym}}
+    by_component::Dict{Symbol,OperatorDeclarations{DeviceExpr}}
     by_operator::Dict{OperatorRef,Symbol}
     registered_components::Dict{Symbol,Component}
 end
-OperatorRegistry() = OperatorRegistry(Dict{Symbol,OperatorDeclarations{Sym}}(), Dict{OperatorRef,Symbol}(), Dict{Symbol,Component}())
+OperatorRegistry() = OperatorRegistry(Dict{Symbol,OperatorDeclarations{DeviceExpr}}(), Dict{OperatorRef,Symbol}(), Dict{Symbol,Component}())
 # Public backing-map inspection is read-only too. Registration uses getfield.
 Base.getproperty(registry::OperatorRegistry, name::Symbol) = name === :registered_components ?
     copy(getfield(registry,name)) : RecipeMap(getfield(registry,name))
@@ -18,41 +18,35 @@ Base.haskey(registry::OperatorRegistry, component::Component) =
     get(getfield(registry,:registered_components),component.name,nothing) === component
 physical_operator(ref::OperatorRef) = ref
 physical_operator(ref::BoundOperatorRef) = ref.physical
-function physical_operator(expression::Sym)
-    expression.expr[1] == :op || throw(ArgumentError("expected an individual operator, received a composite expression"))
-    return physical_operator(expression.expr[2])
+function physical_operator(expression::DeviceExpr)
+    return physical_operator(operator_reference(expression))
 end
 function Base.getindex(registry::OperatorRegistry, name::Symbol)
     haskey(getfield(registry,:by_component),name) || throw(ArgumentError("unknown operator component: $name"))
     return getfield(registry,:by_component)[name]
 end
-function Base.getindex(registry::OperatorRegistry, operator::Union{Sym,OperatorRef,BoundOperatorRef})
+function Base.getindex(registry::OperatorRegistry, operator::Union{DeviceExpr,OperatorRef,BoundOperatorRef})
     ref = physical_operator(operator)
     haskey(getfield(registry,:by_operator),ref) || throw(ArgumentError("unregistered physical operator: $ref"))
     return getfield(registry,:by_operator)[ref]
 end
 Base.haskey(registry::OperatorRegistry, name::Symbol) = haskey(getfield(registry,:by_component),name)
-Base.haskey(registry::OperatorRegistry, operator::Union{Sym,OperatorRef,BoundOperatorRef}) = haskey(getfield(registry,:by_operator),physical_operator(operator))
+Base.haskey(registry::OperatorRegistry, operator::Union{DeviceExpr,OperatorRef,BoundOperatorRef}) = haskey(getfield(registry,:by_operator),physical_operator(operator))
 Base.length(registry::OperatorRegistry) = length(getfield(registry,:by_component))
 
 """Unique individual physical operators, in first expression occurrence order.
 Supply a device as the second argument to validate every operator against its registry.
 """
 function get_operators(interaction::Interaction)
-    result = Sym[]
+    result = DeviceExpr[]
     seen = Set{OperatorRef}()
-    function visit(expression)
-        if expression.expr[1] == :op
-            ref = physical_operator(expression)
-            if !(ref in seen)
-                push!(seen,ref)
-                push!(result,op(ref.owner,ref.name))
-            end
-        else
-            foreach(visit,children(expression))
+    for atom in expression_atoms(interaction.expression)
+        ref = physical_operator(atom)
+        if !(ref in seen)
+            push!(seen, ref)
+            push!(result, op(ref.owner, ref.name))
         end
     end
-    visit(interaction.expression)
     return result
 end
 function get_operators(interaction::Interaction, device)

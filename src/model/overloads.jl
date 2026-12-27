@@ -1,5 +1,7 @@
 function Base.getproperty(model::NumericalModel, name::Symbol)
-    if name == :control_maps
+    if name in (:hamiltonian,:operators,:operator_products)
+        return getfield(getfield(model,:recipe),name)
+    elseif name == :control_maps
         return getfield(model,:recipe).definition.control_maps
     elseif name == :parameters
         return getfield(getfield(model,:recipe),:parameters)
@@ -17,7 +19,7 @@ function Base.getproperty(model::NumericalModel, name::Symbol)
 end
 
 Base.propertynames(model::NumericalModel, private::Bool = false) =
-    (fieldnames(typeof(model))..., :parameters, :variables, :states, :energies, :spectrum, :labeling, :control_maps)
+    (fieldnames(typeof(model))..., :parameters, :variables, :states, :energies, :spectrum, :labeling, :control_maps, :hamiltonian, :operators, :operator_products)
 """Return energy-ordered eigenstates in the model construction basis."""
 states(model::NumericalModel) =
     collect(model.states)
@@ -71,4 +73,8 @@ function model_identity(model::NumericalModel)
 end
 
 """Retrieve the model's physical symbolic Hamiltonian; numerical reference data remains in `.H`."""
-get_hamiltonian(model::NumericalModel) = getfield(model, :hamiltonian)
+get_hamiltonian(model::NumericalModel) = get_hamiltonian(getfield(model,:recipe))
+function get_hamiltonian(recipe::ResolvedRecipe)
+    isnothing(recipe.hamiltonian) && throw(ArgumentError("this provenance-only recipe has no captured Hamiltonian assignments"))
+    return recipe.hamiltonian
+end

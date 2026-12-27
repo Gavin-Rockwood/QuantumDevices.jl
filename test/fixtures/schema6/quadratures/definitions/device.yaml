@@ -1,0 +1,285 @@
+keys:
+  - "name"
+  - "components"
+  - "interactions"
+  - "recipes"
+  - "metadata"
+  - "control_maps"
+values:
+  - tag: "symbol"
+    value: "schema6_quadratures"
+  - tag: "dict"
+    entries:
+      -
+        - tag: "symbol"
+          value: "left"
+        - kind: "Component"
+          tag: "domain"
+          fields:
+            variables:
+              tag: "dict"
+              entries:
+                -
+                  - tag: "string"
+                    value: "ν"
+                  - metadata:
+                      VariableSource:
+                        values:
+                          - tag: "symbol"
+                            value: "variables"
+                          - tag: "symbol"
+                            value: "ν_left"
+                        tag: "tuple"
+                    kind: "variable"
+                    name: "ν_left"
+                    type: "Real"
+                    tag: "scalar"
+            hamiltonian:
+              tag: "sym"
+              value:
+                values:
+                  - tag: "symbol"
+                    value: "call"
+                  - id: "*"
+                    tag: "operation"
+                  - tag: "sym"
+                    value:
+                      values:
+                        - tag: "symbol"
+                          value: "val"
+                        - metadata:
+                            VariableSource:
+                              values:
+                                - tag: "symbol"
+                                  value: "variables"
+                                - tag: "symbol"
+                                  value: "ν_left"
+                              tag: "tuple"
+                          kind: "variable"
+                          name: "ν_left"
+                          type: "Real"
+                          tag: "scalar"
+                      tag: "tuple"
+                  - tag: "sym"
+                    value:
+                      values:
+                        - tag: "symbol"
+                          value: "op"
+                        - name: "n"
+                          owner: "left"
+                          tag: "operator"
+                      tag: "tuple"
+                tag: "tuple"
+            metadata:
+              keys: []
+              values: []
+              tag: "named_tuple"
+            dimension:
+              type: "Int64"
+              tag: "number"
+              value: "2"
+            name:
+              tag: "symbol"
+              value: "left"
+            parameters:
+              tag: "dict"
+              entries:
+                -
+                  - tag: "string"
+                    value: "ν"
+                  - type: "Float64"
+                    tag: "number"
+                    value: "5.0"
+            operators:
+              tag: "dict"
+              entries:
+                -
+                  - tag: "string"
+                    value: "a"
+                  - tag: "sym"
+                    value:
+                      values:
+                        - tag: "symbol"
+                          value: "op"
+                        - name: "a"
+                          owner: "left"
+                          tag: "operator"
+                      tag: "tuple"
+                -
+                  - tag: "string"
+                    value: "n"
+                  - tag: "sym"
+                    value:
+                      values:
+                        - tag: "symbol"
+                          value: "op"
+                        - name: "n"
+                          owner: "left"
+                          tag: "operator"
+                      tag: "tuple"
+            type:
+              tag: "string"
+              value: "resonator"
+            label:
+              tag: "string"
+              value: "left"
+            operator_generators:
+              tag: "dict"
+              entries:
+                -
+                  - tag: "string"
+                    value: "a"
+                  - version: 1
+                    id: "destroy"
+                    tag: "operator_function"
+                -
+                  - tag: "string"
+                    value: "n"
+                  - version: 1
+                    id: "number"
+                    tag: "operator_function"
+      -
+        - tag: "symbol"
+          value: "right"
+        - kind: "Component"
+          tag: "domain"
+          fields:
+            variables:
+              tag: "dict"
+              entries:
+                -
+                  - tag: "string"
+                    value: "ν"
+                  - metadata:
+                      VariableSource:
+                        values:
+                          - tag: "symbol"
+                            value: "variables"
+                          - tag: "symbol"
+                            value: "ν_right"
+                        tag: "tuple"
+                    kind: "variable"
+                    name: "ν_right"
+                    type: "Real"
+                    tag: "scalar"
+            hamiltonian:
+              tag: "sym"
+              value:
+                values:
+                  - tag: "symbol"
+                    value: "call"
+                  - id: "*"
+                    tag: "operation"
+                  - tag: "sym"
+                    value:
+                      values:
+                        - tag: "symbol"
+                          value: "val"
+                        - metadata:
+                            VariableSource:
+                              values:
+                                - tag: "symbol"
+                                  value: "variables"
+                                - tag: "symbol"
+                                  value: "ν_right"
+                              tag: "tuple"
+                          kind: "variable"
+                          name: "ν_right"
+                          type: "Real"
+                          tag: "scalar"
+                      tag: "tuple"
+                  - tag: "sym"
+                    value:
+                      values:
+                        - tag: "symbol"
+                          value: "op"
+                        - name: "n"
+                          owner: "right"
+                          tag: "operator"
+                      tag: "tuple"
+                tag: "tuple"
+            metadata:
+              keys: []
+              values: []
+              tag: "named_tuple"
+            dimension:
+              type: "Int64"
+              tag: "number"
+              value: "3"
+            name:
+              tag: "symbol"
+              value: "right"
+            parameters:
+              tag: "dict"
+              entries:
+                -
+                  - tag: "string"
+                    value: "ν"
+                  - type: "Float64"
+                    tag: "number"
+                    value: "5.2"
+            operators:
+              tag: "dict"
+              entries:
+                -
+                  - tag: "string"
+                    value: "a"
+                  - tag: "sym"
+                    value:
+                      values:
+                        - tag: "symbol"
+                          value: "op"
+                        - name: "a"
+                          owner: "right"
+                          tag: "operator"
+                      tag: "tuple"
+                -
+                  - tag: "string"
+                    value: "n"
+                  - tag: "sym"
+                    value:
+                      values:
+                        - tag: "symbol"
+                          value: "op"
+                        - name: "n"
+                          owner: "right"
+                          tag: "operator"
+                      tag: "tuple"
+            type:
+              tag: "string"
+              value: "resonator"
+            label:
+              tag: "string"
+              value: "right"
+            operator_generators:
+              tag: "dict"
+              entries:
+                -
+                  - tag: "string"
+                    value: "a"
+                  - version: 1
+                    id: "destroy"
+                    tag: "operator_function"
+                -
+                  - tag: "string"
+                    value: "n"
+                  - version: 1
+                    id: "number"
+                    tag: "operator_function"
+  - tag: "dict"
+    entries: []
+  - tag: "dict"
+    entries:
+      -
+        - tag: "symbol"
+          value: "quadratures"
+        - id: "4b17b5acb107d42555e9417b1df2134de045de109a250e9c5abcc2edd8f1ebff"
+          scopes:
+            s1: "s1"
+          tag: "recipe_ref"
+  - keys: []
+    values: []
+    tag: "named_tuple"
+  - tag: "dict"
+    entries: []
+tag: "named_tuple"

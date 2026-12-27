@@ -61,7 +61,7 @@ function _gate_registration_plan(device,gate)
     validate_component_input_defaults(device.components)
     components = Dict{Symbol,Component}()
     captured = capture_gate(device,gate.recipe;frozen=false,components)
-    expressions = Sym[physical_expression(term.expression) for term in captured.terms]
+    expressions = DeviceExpr[physical_expression(term.expression) for term in captured.terms]
     resolution = resolve_recipe_inputs(captured.model_recipe,components;
         extra_terms=captured.terms,expressions)
     # Named references are already registered; validate them without recapturing

@@ -9,7 +9,7 @@ transmon's charging energy in GHz while preserving its idle declaration.
 ```@example physical_parameters
 using QuantumDevices
 device = QuantumDevice(:operating_point)
-q = add_component!(device, make_transmon(:q, 0.25, 18; dimension=7))
+q = add_component!(device, make_transmon(:q, 0.25, 18))
 recipe = Recipe(device, [q]; states=Dict(q=>0:2),
     parameters=Dict(q.variables["EC"]=>0.26))
 model = build(device, recipe; parameters=Dict(q.variables["EC"]=>0.27))
@@ -26,11 +26,17 @@ Assignment rules:
 - Build overrides take precedence over downstream recipe assignments, upstream
   recipes and captured idle defaults, in that order.
 - Override keys are atomic Symbolics variables; component-local maps use strings.
-  Values are finite concrete numbers, with consistent shared idle/upstream values.
+  Values are finite real numbers, with consistent shared idle and upstream values.
+  Use [two real inputs](symbolics.md#Represent-a-complex-drive-with-two-real-inputs)
+  for a complex coupling.
 - Default component suffixes distinguish identical aliases; explicit suffixes or
   `subscript=nothing` can share identities. See [symbolic identities](symbolics.md).
 - `make_hamiltonian(model, [variable])` reads `p[variable](t)`;
   `auto_time_dependence=false` reads `p[variable]` in a fixed basis.
+- After a [symbolic approximation](recipes.md#Mix-symbolic-and-numerical-steps),
+  the original declarations remain visible in the recipe. A runtime input
+  must still appear in the effective Hamiltonian or an added gate term.
+  A name introduced by `parameterize` stands for its defining formula.
 - Controls target the actual variable. The default `relative=true` adds its
   captured reference value once to the whole numeric waveform. Explicit
   `relative=false` replaces its complete value. A numeric `relative` supplies an

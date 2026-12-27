@@ -12,8 +12,8 @@ end
 function ParameterValues(source::AbstractDict)
     all(is_parameter, keys(source)) ||
         throw(ArgumentError("parameter keys must be atomic Symbolics scalar variables"))
-    all(value -> ismissing(value) || concrete_parameter_value(value), values(source)) ||
-        throw(ArgumentError("parameter values must be finite concrete numbers or missing"))
+    all(value -> ismissing(value) || physical_value(value), values(source)) ||
+        throw(ArgumentError("parameter values must be finite concrete real numbers or missing"))
     V = any(ismissing, values(source)) ? Union{Missing,Number} : Number
     stored = Dict{Num,V}(source)
     names = Dict{String,Num}()

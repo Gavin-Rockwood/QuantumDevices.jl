@@ -283,6 +283,52 @@ conventions. They do not gain inferred regions or adopt normalized stretching.
 Unknown versions and unexpected fields are rejected. New custom callbacks use
 `f(parameters,u)` and portable bundles still require registered callable codecs.
 
+## Symbolic expressions and older folders
+
+Schema 7 stores the expression tree with explicit scalar values, physical
+or scoped operator references, typed identities, adjoints, powers and
+supported operations. Loading reconstructs native SymbolicQuantumTheory
+expressions without parsing display text or running operator generators.
+The reader converts the older symbolic tuples in schemas 1–6 as it loads
+them. In an older expression such as `n - 1`, the scalar shift becomes
+an identity on the operator's space.
+
+Recipe-scoped operator references are portable. An expression bound directly
+to an external SQT `QAlgebra` cannot yet be saved because its algebra
+declaration would be lost.
+
+For a [recipe procedure](recipes.md#Mix-symbolic-and-numerical-steps), the
+bundle stores the SQT declaration, ordered systems, explicit bindings, mode
+and recorded assumptions. A saved numerical model also carries the input
+formula, result, shorthand definitions and step history for each derived
+stage. Loading leaves the procedure dormant. Call `replay_derivation(model)`
+to repeat the top-level symbolic step and check `.matches` and
+`.environment_matches` separately. The replay leaves the saved model intact.
+
+When you save a built model, each resolved step keeps its symbolic
+Hamiltonian, operator matrices and complete products in its own basis.
+This can make a saved model larger than the size of its final retained
+basis suggests. Older model records restore the assignments they contain.
+An upstream record that saved only its definition and parameters has no
+matrices to restore. Rebuild from the recipe to obtain those assignments.
+
+Recipes created with `@recipe` save the resulting declaration tree.
+You can load the tree and replay its steps in another Julia session
+without defining the factory again. If a restored gate refers to a
+registered model by name, pass the restored device when reusing its
+model with `make_hamiltonian(model, gate.recipe; device=restored_device)`.
+
+Use data for external bindings, such as symbolic variables or scalar
+relations. External functions and custom executable objects cannot be
+captured as procedure bindings.
+
+Physical inputs must be finite real numbers. The reader converts a finite
+legacy input such as `2.0 + 0im` to `2.0` and records the conversion in
+the migration report. If a legacy input has a
+nonzero imaginary part, use the older environment to split it into two
+real inputs and update the coefficient to `a_re + im*a_im` before migration.
+Complex constants in coefficients and complex matrix entries remain supported.
+
 ## Operator functions and older folders
 
 Schema 4 stores builtin operator functions by fixed library IDs and one default
@@ -291,7 +337,7 @@ as `function(effective_dimension)`. Custom functions and closures need explicit
 IO codecs; arbitrary closures are not automatically portable, and captured
 external mutable state is not frozen.
 
-Schemas 1–5 remain readable. Schemas 1, 2, and 3 are upgraded from verified records without generating matrices.
+Schemas 1, 2, and 3 are upgraded from verified records without generating matrices.
 
 Legacy per-operator defaults are resolved in each saved physical context and
 materialized on recipes where needed. Shared recipe records under different
@@ -305,7 +351,8 @@ factory to a one-argument function and resave with the older environment.
 
 Legacy standalone numerical model/evolution artifacts with implicit recipe cutoffs
 need their own captured physical context or an explicit cutoff; current device
-defaults cannot establish their historical basis. Loading does not rewrite the folder; saving writes schema 6 with new content IDs.
+defaults cannot establish their historical basis. Loading leaves the original
+folder intact. Saving writes schema 7 with new content IDs.
 
 ## Recipe-owned inputs and migration reports
 
@@ -338,7 +385,7 @@ restored = load_device("devices/my_device"; migration_report=report)
 The optional report records dropped unused defaults and unavailable historical
 baselines. Without a report vector, loading emits one informational summary only
 when such notices exist. Loading never rewrites the folder; a subsequent save
-writes schema 6 and regenerates content IDs. Custom codecs and bundled-source
+writes schema 7 and regenerates content IDs. Custom codecs and bundled-source
 consent retain their existing requirements.
 
 For exact supported object families and codec signatures, see the

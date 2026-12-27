@@ -22,7 +22,7 @@
             end
             @test_throws ArgumentError load_device(folder)
             manifest = QD.YAML.load_file(joinpath(folder, "device.yaml"))
-            @test manifest["schema"] == 6
+            @test manifest["schema"] == 7
             @test manifest["format"] == "quantumdevices.bundle"
             @test !isempty(manifest["object_nodes"])
         end

@@ -1,3 +1,14 @@
+# Resolve complete assigned words in their recorded basis, including scalar identities.
+function reconstructed_recipe_hamiltonian(recipe)
+    identity = one(first(values(recipe.operators)))
+    H = 0*identity
+    for (word,coefficient) in QuantumDevices.terms(recipe.hamiltonian)
+        assigned = isempty(word) ? identity : recipe.operator_products[word]
+        H += QuantumDevices.scalar_value(coefficient,recipe.parameters)*assigned
+    end
+    return H
+end
+
 @testset "parameter precedence and canonical defaults" begin
     p = Symbolics.variable(:shared)
     c = Component(:q, (frequency=p,), Dict(p=>2), Dict(OperatorRef(:q,:z)=>(d->QT.sigmaz())), (Symbolics.variable(:shared))*op(:q,:z), "custom", nothing, (;); dimension=2)
@@ -126,6 +137,22 @@ resonator_reference = (
 @test projected_product isa QT.QuantumObject
 @test projected_product.dims == ([2], [2])
 
+# Built provenance owns the exact symbolic/numerical assignments exposed by a model.
+for model in (idle_model,target_model,resonator_model)
+    @test model.recipe.hamiltonian === model.hamiltonian
+    @test model.recipe.operators === model.operators
+    @test model.recipe.operator_products === model.operator_products
+    @test reconstructed_recipe_hamiltonian(model.recipe) ≈ model.H
+    @test all(model.recipe.operator_products[((ref,false),)] === operator
+        for (ref,operator) in model.recipe.operators)
+end
+for (captured,reference) in zip(target_model.recipe.inputs,(first_leaf,second_leaf))
+    upstream = last(captured)
+    @test isequal(upstream.hamiltonian,reference.hamiltonian)
+    @test reconstructed_recipe_hamiltonian(upstream) ≈ reference.H
+    @test all(upstream.operators[ref] ≈ operator for (ref,operator) in reference.operators)
+end
+
 function rejects(f)
     try
         f()
@@ -153,4 +180,45 @@ overridden_model = build(device, Leaf(
 @test length(overridden_model.operators) == 3
 add_recipe!(device, :nested, Combine(inputs=[Input(:pair, :coupled, [0, 1])]))
 @test length(build(device, :nested).spectrum) == 2
+end
+
+const projected_cache_procedure = QuantumDevices.SQT.@procedure (mode,) begin
+    @step expand
+    @step set_zero mode.n exact=true
+end
+
+@testset "Resolved symbolic assignments survive projection and a raw procedure" begin
+    QD = QuantumDevices
+    device = QuantumDevice(:recorded_projection)
+    mode = add_component!(device,make_resonator(:mode;frequency=3.,dimension=4))
+    a = op(:mode,:a)
+    coupling = Symbolics.variable(:projected_shift)
+    shift = Interaction(:shift,coupling*a*a'+.125*a^0)
+    source = Recipe(device,[mode];interactions=[shift],parameters=Dict(coupling=>.3),dressing=false)
+    reduced = Recipe(source;states=0:1,dressing=false)
+    processed = Recipe(reduced,projected_cache_procedure;dressing=false)
+    leaf_model = build(device,Leaf(component=:mode))
+    reduced_model = build(device,reduced)
+    model = build(device,processed)
+    for built in (leaf_model,reduced_model,model)
+        @test built.recipe.hamiltonian === built.hamiltonian
+        @test built.recipe.operators === built.operators
+        @test built.recipe.operator_products === built.operator_products
+        @test reconstructed_recipe_hamiltonian(built.recipe) ≈ built.H
+    end
+    @test model.H ≈ QD.spectrum_operator([.425,.725])
+    word = ((OperatorRef(:mode,:a),false),(OperatorRef(:mode,:a),true))
+    assigned_product = model.recipe.operator_products[word]
+    assigned_a = model.recipe.operators[OperatorRef(:mode,:a)]
+    @test assigned_product ≈ QD.spectrum_operator([1.,2.])
+    @test !isapprox(assigned_product,assigned_a*assigned_a')
+    @test haskey(model.recipe.operator_products,())
+    upstream = only(model.recipe.inputs).second
+    @test isequal(upstream.hamiltonian,reduced_model.hamiltonian)
+    @test reconstructed_recipe_hamiltonian(upstream) ≈ reduced_model.H
+    @test size(first(values(upstream.operators))) == (2,2)
+    source_record = only(upstream.inputs).second
+    @test size(first(values(source_record.operators))) == (4,4)
+    @test reconstructed_recipe_hamiltonian(source_record) ≈
+        3*QT.num(4)+.3*(QT.destroy(4)*QT.destroy(4)')+.125*QT.qeye(4)
 end

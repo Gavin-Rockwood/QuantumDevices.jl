@@ -391,7 +391,7 @@ Geometry and capture:
 
 ## Capture and persistence
 
-Portable device bundles retain schema 6 and the supported migration paths.
+Portable device bundles use [schema 7](persistence.md) for native symbolic expressions.
 Migration preserves recorded values. Missing physical inputs require the original
 experiment records. Native checkpoints still require an exact environment
 fingerprint. Use the original environment for native replay or the supported

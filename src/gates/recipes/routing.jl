@@ -1,46 +1,46 @@
 # Known complex envelope payloads need a carrier's real laboratory-frame mixer.
 # Custom callables remain responsible for real finite values over their domain.
-function _validate_voltage_shape(shape,tree)
-    shape isa Union{DRAG,_LegacyPhysical.DRAG} && throw(ArgumentError("complex DRAG voltage envelope requires a real carrier mixer"))
+function _validate_voltage_shape(shape,tree; context="mapped voltage")
+    shape isa Union{DRAG,_LegacyPhysical.DRAG} && throw(ArgumentError("$context complex DRAG envelope requires a real carrier mixer"))
     if shape isa Union{InterpolatedEnvelope,_LegacyPhysical.InterpolatedEnvelope}
-        all(_map_real,tree.values) || throw(ArgumentError("unmodulated voltage envelope samples must be finite real volts"))
+        all(_map_real,tree.values) || throw(ArgumentError("$context unmodulated envelope samples must be finite real values"))
     elseif shape isa Region
-        _validate_voltage_shape(shape.shape,tree)
+        _validate_voltage_shape(shape.shape,tree; context)
     elseif shape isa RampedFlattop
         for key in (:ramp_up,:ramp_down)
             ramp = getproperty(shape,key)
-            ramp isa NamedTuple && _validate_voltage_shape(ramp.shape,getproperty(tree,key))
+            ramp isa NamedTuple && _validate_voltage_shape(ramp.shape,getproperty(tree,key); context)
         end
     end
     return nothing
 end
-function _validate_voltage_envelope(envelope,tree)
+function _validate_voltage_envelope(envelope,tree; context="mapped voltage")
     if envelope isa Envelope
-        _validate_voltage_shape(envelope.shape,tree)
+        _validate_voltage_shape(envelope.shape,tree; context)
     elseif envelope isa EnvelopeSequence
         for (segment,values) in zip(envelope.segments,tree.segments)
-            _map_real(values.scale) || throw(ArgumentError("unmodulated voltage segment scales must be finite real values"))
-            _validate_voltage_envelope(segment.shape,values.shape)
+            _map_real(values.scale) || throw(ArgumentError("$context unmodulated segment scales must be finite real values"))
+            _validate_voltage_envelope(segment.shape,values.shape; context)
         end
     elseif envelope isa LegacyEnvelope
-        _validate_voltage_shape(_legacy_value(envelope),tree)
+        _validate_voltage_shape(_legacy_value(envelope),tree; context)
     elseif envelope isa PhysicalEnvelope
-        _validate_voltage_envelope(envelope.source,tree)
+        _validate_voltage_envelope(envelope.source,tree; context)
     end
     return nothing
 end
 # Mapped voltage offsets and amplitudes are explicit numeric values at every level.
-function _validate_voltage_tree(recipe,tree)
-    _map_real(tree.offset) || throw(ArgumentError("mapped voltage offsets must be explicit finite real volts"))
+function _validate_voltage_tree(recipe,tree; context="mapped voltage")
+    _map_real(tree.offset) || throw(ArgumentError("$context offsets must be explicit finite real values"))
     if recipe isa PulseSequenceRecipe
-        foreach(pair -> _validate_voltage_tree(pair...),zip(recipe.pulses,tree.pulses))
+        foreach(pair -> _validate_voltage_tree(pair...; context),zip(recipe.pulses,tree.pulses))
     else
-        _map_real(tree.amplitude) || throw(ArgumentError("mapped voltage amplitudes must be finite real volts"))
-        recipe.carrier === nothing && _validate_voltage_envelope(recipe.envelope,tree.envelope)
+        _map_real(tree.amplitude) || throw(ArgumentError("$context amplitudes must be finite real values"))
+        recipe.carrier === nothing && _validate_voltage_envelope(recipe.envelope,tree.envelope; context)
     end
     return nothing
 end
-_validate_voltage_pulse(recipe) = _validate_voltage_tree(recipe,_parameter_tree(recipe))
+_validate_voltage_pulse(recipe; context="mapped voltage") = _validate_voltage_tree(recipe,_parameter_tree(recipe); context)
 function _control_baseline(control,values)
     relative=control.relative
     relative === false && return 0
@@ -55,7 +55,7 @@ function _control_baseline(control,values)
     else
         relative
     end
-    concrete_parameter_value(baseline) || throw(ArgumentError("control baseline must resolve to a finite concrete number"))
+    physical_value(baseline) || throw(ArgumentError("control baseline must resolve to a finite concrete real number"))
     return baseline
 end
 
@@ -72,6 +72,7 @@ function _prepare_control_routes(gate,values,required)
         if c.target isa Num
             c.target in targets && throw(ArgumentError("duplicate physical control target"))
             push!(targets,c.target)
+            _validate_voltage_pulse(c.pulse.recipe; context="physical input $(c.target)")
             push!(direct,c)
         else
             address = c.target

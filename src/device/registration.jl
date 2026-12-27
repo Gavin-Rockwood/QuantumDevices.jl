@@ -32,6 +32,8 @@ function add_interaction!(device, interaction)
     (haskey(device.components, name) || haskey(device.interactions, name)) &&
         throw(ArgumentError("name already used"))
     validate_interaction_inputs(interaction)
+    issubset(expression_owners(interaction.expression), Set(keys(device.components))) ||
+        throw(ArgumentError("interaction has unregistered operator spaces"))
     all(ref -> ref isa OperatorRef, refs(interaction.expression,:op)) ||
         throw(ArgumentError("device interactions require physical component operator references"))
     validate_device_defaults(device.components,merge(device.interactions,Dict(name=>interaction)))
@@ -101,8 +103,8 @@ end
 function validate_parameter_defaults(parameters)
     seen = Dict{Num,Number}()
     for (variable, value) in parameters
-        is_parameter(variable) && concrete_parameter_value(value) ||
-            throw(ArgumentError("parameter declarations require atomic variables and finite concrete numbers"))
+        is_parameter(variable) && physical_value(value) ||
+            throw(ArgumentError("parameter declarations require atomic variables and finite concrete real numbers"))
         haskey(seen, variable) && !isequal(seen[variable], value) &&
             throw(ArgumentError("conflicting defaults for parameter $variable: $(seen[variable]) and $value"))
         seen[variable] = value

@@ -12,9 +12,13 @@ component bases, track dressed states, and simulate or calibrate time-dependent 
 
 ## Installation
 
+For the development branch, add the unregistered symbolic backend first.
+
 ```julia
 using Pkg
-Pkg.add(url="https://github.com/Gavin-Rockwood/QuantumDevices.jl")
+Pkg.add(url="https://github.com/Gavin-Rockwood/SymbolicQuantumTheory.jl.git",
+        rev="ce42b834f988d7fad6eeb3305cb7a6fbb00f2db0")
+Pkg.add(url="https://github.com/Gavin-Rockwood/QuantumDevices.jl", rev="dev")
 ```
 
 From a checkout, activate the root environment with `julia --project=.` and run
@@ -50,8 +54,15 @@ compatibility interfaces. Built models expose `model.states` and `model.energies
 interaction-ramp occupation-tuple lookup, for example `model.energies(1, 0)`;
 see [state labeling](docs/src/user_guide/state_labeling.md) for accessors and diagnostics.
 
+Pass an SQT procedure directly to `Recipe(device, [q1], procedure)`.
+For a reusable sequence, [define a recipe with `@recipe`](docs/src/user_guide/recipes.md#mix-symbolic-and-numerical-steps)
+and order the `symbolic`, `retain` and `combine` steps explicitly.
+`derive(device, recipe)` inspects formulas without generating matrices.
+`build(device, recipe)` returns a numerical model whose resolved recipe
+stores the symbolic Hamiltonian and its operator assignments.
+
 Registration captures an immutable recipe tree. Create an editable trial with
-`trial = draft(device.recipes[:target])`, change `trial.parameters`, and build it.
+`trial = draft(device.recipes[:target])`, change `trial.overrides`, and build it.
 Use `replace_recipe!(device, :target, trial)` to capture an explicit replacement.
 Saved recipes and built model provenance keep their captured definitions. Callables
 may capture mutable external state, which remains the caller's responsibility.

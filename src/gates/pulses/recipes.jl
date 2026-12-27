@@ -33,7 +33,7 @@ struct PulseRecipe{E,C,A,O,L} <: AbstractPulseRecipe
             _require_finite_real("offset", o)
         end
         e = _snapshot_pulse_value(_stretch_envelope(e,d))
-        validate_envelope(e, d)
+        _validate_numerical_envelope(e, d)
         new{typeof(e),typeof(c),typeof(a),typeof(o),typeof(l)}(e, c, a, o, l)
     end
 end

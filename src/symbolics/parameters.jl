@@ -1,9 +1,11 @@
 """True for an atomic real scalar Symbolics variable (not a scalar expression)."""
 function is_parameter(x)
     x isa Num && !Symbolics.iscall(Symbolics.value(x)) || return false
+    Symbolics.symtype(Symbolics.value(x)) <: Real || return false
     variables = Symbolics.get_variables(x)
     return length(variables) == 1 && isequal(only(variables), x)
 end
+physical_value(x) = x isa Real && !(x isa Union{Bool,Num}) && isfinite(x)
 concrete_parameter_value(x) = x isa Number && !(x isa Num) && !(x isa Complex{<:Num}) && isfinite(x)
 
 """
@@ -27,8 +29,8 @@ function component_parameters(name::Symbol, declarations=NamedTuple(); subscript
         haskey(parameters, key) && throw(ArgumentError("duplicate parameters key: $key"))
         parameters[key] = value
     end
-    all(concrete_parameter_value, values(parameters)) ||
-        throw(ArgumentError("parameter values must be finite concrete numbers"))
+    all(physical_value, values(parameters)) ||
+        throw(ArgumentError("parameter values must be finite concrete real numbers"))
     variables = Dict{String,Num}(alias => Symbolics.variable(isnothing(suffix) ? Symbol(alias) :
         Symbol(alias, :_, suffix)) for alias in keys(parameters))
     return variables, parameters
@@ -37,8 +39,8 @@ end
 function validate_parameter_values(parameters)
     all(is_parameter, keys(parameters)) ||
         throw(ArgumentError("parameter keys must be atomic Symbolics scalar variables"))
-    all(concrete_parameter_value, values(parameters)) ||
-        throw(ArgumentError("parameter values must be finite concrete numbers"))
+    all(physical_value, values(parameters)) ||
+        throw(ArgumentError("parameter values must be finite concrete real numbers"))
     return nothing
 end
 

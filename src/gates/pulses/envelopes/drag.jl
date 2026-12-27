@@ -10,10 +10,9 @@ struct DRAG{T0,T1}
     DRAG(::Val{:raw},sigma,beta)=new{typeof(sigma),typeof(beta)}(sigma,beta)
 end
 function DRAG(;duration=nothing,sigma,beta=0,rise=nothing,fall=nothing)
-    _require_positive_width("duration",duration)
-    _require_finite_real("sigma",sigma)
-    _require_finite_real("beta",beta)
-    sigma>0 || throw(ArgumentError("sigma must be positive"))
+    _envelope_require_positive("duration",duration)
+    _envelope_require_positive("sigma",sigma)
+    _envelope_require_real("beta",beta)
     return _wrap_shape(DRAG(Val(:raw),sigma/duration,beta/duration),duration,rise,fall)
 end
 DRAG(x;duration=nothing,kwargs...)=DRAG(;duration,sigma=x,kwargs...)

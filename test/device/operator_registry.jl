@@ -23,7 +23,7 @@
     recipe = Recipe(d,[q,r,s];dressing=false)
     scoped = recipe.inputs.q.operators.x
     @test d.operators[scoped] == :q
-    @test d.operators[scoped.expr[2]] == :q
+    @test d.operators[QuantumDevices.operator_reference(scoped)] == :q
     hyper = Interaction(:hyper,q.operators["x"]*r.operators["z"]*s.operators["y"] + q.operators["x"])
     @test isequal(get_operators(hyper),[op(:q,:x),op(:r,:z),op(:s,:y)])
     @test get_components(hyper,d) == [:q,:r,:s]

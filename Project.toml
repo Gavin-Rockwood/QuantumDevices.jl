@@ -22,6 +22,7 @@ SHA = "ea8e919c-243c-51af-8825-aaa63cd721ce"
 SciMLBase = "0bca4576-84f4-4d90-8ffe-ffa030f20462"
 SparseArrays = "2f01184e-e22b-5df5-ae63-d93ebab69eaf"
 SpecialFunctions = "276daf66-3868-5448-9aa4-cd146d93841b"
+SymbolicQuantumTheory = "e9478f29-3415-49ea-bbc4-25a80958427f"
 SymbolicUtils = "d1185830-fcd6-423d-90d6-eec64667417b"
 Symbolics = "0c5d862f-8b57-4792-8d23-62f2024744c7"
 TOML = "fa267f1f-6049-4f14-aa54-33bafae1ed76"
@@ -46,6 +47,7 @@ QuantumToolbox = ">=0.50"
 SHA = "0.7, 1"
 SciMLBase = ">=3.39.1"
 SpecialFunctions = "2"
+SymbolicQuantumTheory = "0.1"
 SymbolicUtils = "4.46.1"
 Symbolics = ">=6.28.0"
 TOML = "1.0.3"
@@ -59,3 +61,6 @@ Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [targets]
 test = ["Test", "OptimizationOptimJL"]
+
+[sources]
+SymbolicQuantumTheory = {url = "https://github.com/Gavin-Rockwood/SymbolicQuantumTheory.jl.git", rev = "ce42b834f988d7fad6eeb3305cb7a6fbb00f2db0"}

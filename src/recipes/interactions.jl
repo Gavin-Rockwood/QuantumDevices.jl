@@ -21,23 +21,17 @@ end
 
 # Preserve the symbolic tree, including ordered products and adjoints, while
 # assigning each physical operator to its uniquely owning immediate input.
-function bind_interaction_expression(expression::Sym, recipe::CompositeRecipe)
-    if expression.expr[1] == :op
-        ref = expression.expr[2]
-        if ref isa OperatorRef
-            owners = [binding for binding in values(recipe.inputs) if ref.owner in binding.owners]
-            length(owners) == 1 ||
-                throw(ArgumentError("interaction operator $(ref.owner).$(ref.name) must belong to exactly one recipe input"))
-            binding = only(owners)
-            ref.name in binding.operator_names[ref.owner] ||
-                throw(ArgumentError("unknown input operator $(ref.owner).$(ref.name)"))
-            return Sym((:op, BoundOperatorRef(recipe.scope, binding.name, ref)))
-        end
-        # add_interaction! validates existing bound refs without stripping scope.
-        return expression
+function bind_interaction_expression(expression::DeviceExpr, recipe::CompositeRecipe)
+    return map_operators(expression) do ref
+        ref isa OperatorRef || return ref
+        owners = [binding for binding in values(recipe.inputs) if ref.owner in binding.owners]
+        length(owners) == 1 ||
+            throw(ArgumentError("interaction operator $(ref.owner).$(ref.name) must belong to exactly one recipe input"))
+        binding = only(owners)
+        ref.name in binding.operator_names[ref.owner] ||
+            throw(ArgumentError("unknown input operator $(ref.owner).$(ref.name)"))
+        return BoundOperatorRef(recipe.scope, binding.name, ref)
     end
-    return Sym(Tuple(item isa Sym ? bind_interaction_expression(item, recipe) : item
-        for item in expression.expr))
 end
 
 """Add a coupling scoped exclusively to this composite's symbolic input operators."""

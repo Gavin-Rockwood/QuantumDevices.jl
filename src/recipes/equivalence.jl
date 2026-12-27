@@ -7,6 +7,8 @@ Base.:(==)(a::RecipeCallableIdentity, b::RecipeCallableIdentity) = isequal(a,b)
 Base.hash(value::RecipeCallableIdentity, seed::UInt) = hash(objectid(value.callable),seed)
 
 _recipe_key(value::Function, scopes) = RecipeCallableIdentity(value)
+_recipe_key(value::DeviceExpr, scopes) = (:expression,
+    expression_key(value, leaf -> _recipe_key(leaf, scopes)))
 _recipe_key(value::Number, scopes) = (:number,typeof(value),value)
 _recipe_key(value::Union{Symbol,AbstractString,Nothing,Missing,Type}, scopes) = value
 _recipe_key(value::AbstractDict, scopes) = Dict(_recipe_key(k,scopes)=>_recipe_key(v,scopes) for (k,v) in value)

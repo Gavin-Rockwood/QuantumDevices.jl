@@ -1,0 +1,40 @@
+kind: "Leaf"
+fields:
+  dimension:
+    type: "Int64"
+    tag: "number"
+    value: "2"
+  parameters:
+    tag: "dict"
+    entries: []
+  component:
+    tag: "symbol"
+    value: "left"
+  input_defaults:
+    tag: "dict"
+    entries:
+      -
+        - metadata:
+            VariableSource:
+              values:
+                - tag: "symbol"
+                  value: "variables"
+                - tag: "symbol"
+                  value: "ν_left"
+              tag: "tuple"
+          kind: "variable"
+          name: "ν_left"
+          type: "Real"
+          tag: "scalar"
+        - type: "Float64"
+          tag: "number"
+          value: "5.0"
+  name:
+    tag: "symbol"
+    value: "106e15a1-575d-4f44-89af-9ba82d3c3c13"
+  generators:
+    tag: "dict"
+    entries: []
+  control_maps:
+    tag: "dict"
+    entries: []

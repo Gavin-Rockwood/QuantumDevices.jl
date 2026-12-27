@@ -24,7 +24,7 @@ function input_operator(operators::InputOperators, name::Symbol)
     end
     owner = isnothing(owner) ? only(binding.owners) : owner
     name in binding.operator_names[owner] || throw(ArgumentError("unknown operator $owner.$name"))
-    return Sym((:op, BoundOperatorRef(binding.scope, binding.name, OperatorRef(owner, name))))
+    return bound_operator(BoundOperatorRef(binding.scope, binding.name, OperatorRef(owner, name)))
 end
 
 Base.getindex(operators::InputOperators, name::Union{Symbol, AbstractString}) =

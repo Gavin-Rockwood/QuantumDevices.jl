@@ -59,7 +59,9 @@ entry points. Internal helpers do not need exports or a new abstraction layer.
    generators. Interactions and device registration assemble the physical inputs.
 2. `Recipe` captures a model construction definition, including selected inputs,
    retained states, interactions and overrides. It can combine or reduce upstream
-   definitions without generating numerical matrices.
+   definitions without generating numerical matrices. [Ordered recipe
+   steps](RECIPE_IMPLEMENTATION_PLAN.md) use `@recipe` to generate the same
+   constructor calls.
 3. `build(device, recipe; parameters=...)` resolves a captured definition and
    operating point, generates operators, assembles Hamiltonians and produces a
    `NumericalModel` with eigensystem and provenance.
@@ -85,10 +87,32 @@ Validate declaration shape and local invariants at construction; perform numeric
 work at the numerical boundary. A construction dimension is a state count, with
 component-specific constraints such as the transmon's odd charge-basis dimension.
 Keep construction dimensions distinct from retained eigenstate selections.
+For a charge-basis transmon, diagonalize in the default 101 charge states
+before retaining the lowest few energy eigenstates with `states`. Apply
+the selection separately to each transmon before constructing tensor products.
 
-Parameter representation depends on the boundary: component-local aliases are
-string-keyed maps, physical scalar identities are `Symbolics.Num`, and operators
-use `OperatorRef` with owner and local name. Recipe and model `.parameters` are read-only effective-value snapshots, with
+Component-local aliases are string-keyed maps. Physical scalar identities are
+atomic real `Symbolics.Num` variables with finite real inputs. Complex
+coefficients can combine two real inputs. Native SymbolicQuantumTheory
+expressions carry the operator owner and local name used by `OperatorRef`,
+plus the consuming input and scope for bound references. Use the inspection
+helpers in `src/symbolics/` for declarations and ordered factors.
+
+Prefer symbolic approximation before numerical diagonalization and truncation.
+Pass an SQT procedure directly to `Recipe(device, components, procedure)`
+or `Recipe(upstream, procedure)`. It acts on the entire reference
+Hamiltonian at its stage. Every built `ResolvedRecipe` owns its symbolic
+Hamiltonian, physical operator assignments and complete products in its
+construction basis. Keep the corresponding model properties as aliases.
+When a later symbolic step follows numerical selection, retain the physical
+operator identities and project complete products into that selected basis.
+Consecutive symbolic steps share a basis and need only the last eigensystem
+at a numerical boundary. Preserve a pure
+reduction's inherited labels. Keep graph inspection, comparison, loading and
+model reuse free of procedure execution. Use `derive` for fresh symbolic
+inspection and `replay_derivation` for an explicit provenance check.
+
+Recipe and model `.parameters` are read-only effective-value snapshots, with
 atomic scalar identities as canonical keys and iteration. Exact full string or
 Symbol names are accepted lookup aliases; short names are not inferred and
 ambiguous names fail. Unresolved recipe values may be `missing`; explicit

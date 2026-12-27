@@ -1,5 +1,5 @@
 # Resolve whole cached projected words; multiplying projected singleton operators is incorrect.
-function _projected_drive_operator(model::NumericalModel,expression::Sym)
+function _projected_drive_operator(model::NumericalModel,expression::DeviceExpr)
     _check_reuse_scope(expression,model.recipe.definition)
     physical=physical_expression(expression)
     return compile_hamiltonian(physical_terms(physical),model.operator_products,model.parameters,Set{Num}(),model_identity(model);
@@ -13,13 +13,13 @@ function _bare_drive_frequency(model,states,photon_order)
     return frequency
 end
 """
-    find_resonance(model, drive::Sym, amplitude, frequencies; states, phase=0, photon_order=1, ...)
+    find_resonance(model, drive::DeviceExpr, amplitude, frequencies; states, phase=0, photon_order=1, ...)
 
 Use a cached whole-product drive operator and labeled reference kets in the
 model construction basis. Physical component operators are recommended; foreign
 original-recipe scopes error. Does not rebuild the model.
 """
-function find_resonance(model::NumericalModel,drive::Sym,amplitude,frequencies;states,phase=0,photon_order=1,kwargs...)
+function find_resonance(model::NumericalModel,drive::DeviceExpr,amplitude,frequencies;states,phase=0,photon_order=1,kwargs...)
     reference_frequency=_bare_drive_frequency(model,states,photon_order)
     operator=_projected_drive_operator(model,drive)
     seeds=[state(model,key) for key in states]

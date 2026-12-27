@@ -10,11 +10,9 @@ struct ErfSquare{T0,T1}
     ErfSquare(::Val{:raw},sigma,ramp_time)=new{typeof(sigma),typeof(ramp_time)}(sigma,ramp_time)
 end
 function ErfSquare(;duration=nothing,sigma,ramp_time=2sigma,rise=nothing,fall=nothing)
-    _require_positive_width("duration",duration)
-    _require_finite_real("sigma",sigma)
-    _require_finite_real("ramp_time",ramp_time)
-    sigma>0 || throw(ArgumentError("sigma must be positive"))
-    0<=ramp_time<=duration/2 || throw(ArgumentError("Both ramps must fit duration"))
+    _envelope_require_positive("duration",duration)
+    _envelope_require_positive("sigma",sigma)
+    _envelope_require_range("ramp_time",ramp_time,0,duration/2)
     return _wrap_shape(ErfSquare(Val(:raw),sigma/duration,ramp_time/duration),duration,rise,fall)
 end
 ErfSquare(x;duration=nothing,kwargs...)=ErfSquare(;duration,sigma=x,kwargs...)
@@ -23,8 +21,20 @@ _shape_from_physical(::ErfSquare,p,d)=ErfSquare(;duration=d,sigma=p.sigma,ramp_t
 
 _shape_tstops(s::ErfSquare)=iszero(s.ramp_time) ? () : (s.ramp_time,1-s.ramp_time)
 
+_envelope_symbolic(s::ErfSquare)=_envelope_symbolic((s.sigma,s.ramp_time))
 function _shape_value(shape::ErfSquare, t)
     r = shape.ramp_time
+    if _envelope_symbolic((t,shape.sigma,r))
+        distance = _envelope_ifelse(t<=.5,t,1-t)
+        safe_ramp = _envelope_safe_divisor(r)
+        h = safe_ramp/(2sqrt(2)*shape.sigma)
+        denominator = Symbolics.wrap(erf(h))
+        edge = (Symbolics.wrap(erf((distance-safe_ramp/2)/(sqrt(2)*shape.sigma)))+denominator)/
+            (2*_envelope_safe_divisor(denominator))
+        edge = _envelope_ifelse(denominator==0,distance/safe_ramp,edge)
+        edge = _envelope_ifelse(distance<=0,zero(t),edge)
+        return Symbolics.wrap(_envelope_ifelse(_envelope_or(r==0,distance>=r),one(t),edge))
+    end
     iszero(r) && return one(float(t))
     r <= t <= 1-r && return one(float(t))
     distance = min(t, 1-t)

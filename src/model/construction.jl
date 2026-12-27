@@ -4,8 +4,13 @@
 Build a fresh construction-basis model. Operators, numerical Hamiltonians, and
 exposed eigenstates share coordinates; diagonalization supplies spectra/labels
 without rotating operators. Explicit selections create new bases from upstream
-eigenvectors. Eigensystems remain eager except pure reductions, which inherit
-them without a new solve. Explicit parameters override all recipe values.
+eigenvectors. Unary same-basis symbolic stages without selections or new
+interactions share their input construction coordinates and solve only the final
+Hamiltonian. A direct unselected single-component symbolic build keeps the raw
+component basis, including a transmon's charge basis. Numerical selections and
+combinations still solve the upstream models needed to define their bases; pure
+reductions inherit their selected eigensystems. Explicit parameters override all
+recipe values.
 `tracking_threads=missing` inherits each node’s effective dressed worker count;
 an explicit positive Int overrides tracking independently.
 `dressed_threads` overrides the sample worker count for every dressed node in
@@ -29,55 +34,43 @@ build(device::QuantumDevice, recipe::Union{Recipe, Symbol}, parameters; dressed_
     build(device, recipe; parameters, dressed_threads, tracking_threads)
 
 """
-Return the original physical symbolic Hamiltonian without numerical construction.
+Return the effective physical symbolic Hamiltonian after symbolic procedures,
+without numerical construction.
 Dependency and selection validation still applies; numerical `max_dimension` caps
 are enforced by `build`, so oversized recipes can be inspected before refinement.
 """
 function get_hamiltonian(device::QuantumDevice, recipe::Union{Recipe, Symbol})
-    return resolve_node(device,recipe;enforce_limits=false).hamiltonian
+    return derive(device,recipe).expanded
 end
 
 # A leaf keeps generated operators in their original construction coordinates.
 # Reference H is assembled from the same complete-product cache used downstream.
 function assemble_node(node;dressed_threads=nothing,tracking_threads=missing)
+    symbolic_continuation(node.definition) && return assemble_symbolic_continuation(node;dressed_threads,tracking_threads)
     node.definition isa Leaf || return assemble_composite(node;dressed_threads,tracking_threads)
-    recipe = node.definition
-    generators,dimension = node.generators,node.dimension
-    operators = Dict(ref=>generator(dimension) for (ref,generator) in generators)
-    all(operator -> operator isa QuantumObject,values(operators)) ||
-        throw(ArgumentError("generators must return QuantumObjects"))
-    identity = qeye(dimension)
-    all(operator -> size(operator) == (dimension,dimension) && operator.dimensions == identity.dimensions,
-        values(operators)) || throw(DimensionMismatch(
-            "generators must return square $dimension-state operators with matching QuantumToolbox dimensions"))
-    products = leaf_products(operators,node.required_products,dimension)
+    frame = construction_frame(node;dressed_threads,tracking_threads)
+    identity,products = frame.identity,frame.products
     H = compile_hamiltonian(node.hamiltonian_terms,products,node.parameters,Set{Num}(),identity)
     energies,eigenvectors = diagonalize(H)
     eigensystem = leaf_eigensystem(only(node.owners),energies,eigenvectors)
-    public = Dict{OperatorRef,QuantumObject}(ref=>products[((ref,false),)] for ref in node.public_operators)
-    return NumericalModel(ResolvedRecipe(recipe,copy(node.parameters),Pair{Symbol,ResolvedRecipe}[]),
-        H,eigensystem,public,node.hamiltonian,Set(node.owners),products)
+    resolved = resolved_stage(node,frame.tree,frame)
+    return NumericalModel(resolved,H,eigensystem,Set(node.owners))
 end
 
 function assemble_composite(node;dressed_threads=nothing,tracking_threads=missing)
-    models = [assemble_node(child;dressed_threads,tracking_threads) for child in node.children]
-    indices,projectors = selected_inputs(node,models)
-    dimensions = length.(indices)
-    identities = qeye.(dimensions)
-    identity = ktensor(identities)
-    products = projected_products(models,projectors,node.required_products)
-    initial = 0*identity
-    for j in eachindex(models)
-        initial += ktensor([k == j ? spectrum_operator(models[j].spectrum[indices[j]]) : identities[k]
-                            for k in eachindex(models)])
+    frame = construction_frame(node;dressed_threads,tracking_threads)
+    models,indices = frame.models,frame.indices
+    identity,products,initial = frame.identity,frame.products,frame.initial
+    if isnothing(node.derivation)
+        interaction = compile_hamiltonian(node.interaction_terms,products,node.parameters,Set{Num}(),identity;
+            herm_check=0)
+        H = hermiticity_cleanup(initial+interaction,DEFAULT_HERM_CHECK)
+    else
+        H = compile_hamiltonian(node.hamiltonian_terms,products,node.parameters,Set{Num}(),identity)
+        interaction = H - initial
     end
-    interaction = compile_hamiltonian(node.interaction_terms,products,node.parameters,Set{Num}(),identity;
-        herm_check=0)
-    H = hermiticity_cleanup(initial+interaction,DEFAULT_HERM_CHECK)
     eigensystem = composite_eigensystem(node.definition,models,indices,initial,interaction,H;
         dressed_threads,tracking_threads)
-    public = Dict{OperatorRef,QuantumObject}(ref=>products[((ref,false),)] for ref in node.public_operators)
-    tree = [alias=>model.recipe for (alias,model) in zip(node.aliases,models)]
-    return NumericalModel(ResolvedRecipe(node.definition,copy(node.parameters),tree),
-        H,eigensystem,public,node.hamiltonian,Set(node.owners),products)
+    resolved = resolved_stage(node,frame.tree,frame)
+    return NumericalModel(resolved,H,eigensystem,Set(node.owners))
 end

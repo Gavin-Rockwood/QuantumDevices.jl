@@ -1,43 +1,40 @@
-# Each term is a scalar expression and an ordered (reference, adjointed) word.
-function terms(symbolic::Sym)
-    expression = symbolic.expr
-    kind = expression[1]
-    isempty(refs(symbolic, :op)) && return [(Any[], symbolic)]
-    kind == :op && return [(Any[(expression[2], false)], val(1))]
-    if kind == :adjoint
-        return [
-            (Any[(ref, !adj) for (ref, adj) in reverse(word)], adjoint(coefficient)) for
-            (word, coefficient) in terms(expression[2])
-        ]
-    elseif kind == :power
-        return foldl(
-            multerms,
-            (terms(expression[2]) for _ = 1:expression[3]);
-            init = [(Any[], val(1))],
-        )
+# Native inspection preserves whole operator words before any projection.
+function terms(expression::DeviceExpr)
+    isempty(SQT.domain_conditions(expression)) ||
+        throw(ArgumentError("operator expression has unresolved scalar domain conditions"))
+    expression_owners(expression)
+    result = Tuple{Tuple,Number}[]
+    for term in SQT.terms(SQT.expand(expression))
+        coefficient = SQT.coefficient(term)
+        coefficient isa Number || throw(ArgumentError("unsupported scalar coefficient"))
+        isequal(coefficient, 0) && continue
+        word = Tuple{Union{OperatorRef,BoundOperatorRef},Bool}[]
+        factors = try
+            SQT.operator_factors(term)
+        catch error
+            if error isa ArgumentError && has_scalar_operator_sum(term)
+                throw(ArgumentError("operator scalar offsets require a typed identity: use n - n^0 instead of n - 1"))
+            end
+            rethrow()
+        end
+        for factor in factors
+            if SQT.is_identity_operator(factor)
+                identity_owner(factor)
+                continue
+            end
+            adj = SQT.is_adjoint_factor(factor)
+            push!(word, (operator_reference(adj ? factor' : factor), adj))
+        end
+        push!(result, (Tuple(word), coefficient))
     end
-    operation = expression[2]
-    left, right = expression[3:4]
-    operation === (+) && return vcat(terms(left), terms(right))
-    operation === (-) && return vcat(terms(left), [(word, -c) for (word, c) in terms(right)])
-    operation === (*) && return multerms(terms(left), terms(right))
-    if operation === (/) && isempty(refs(right, :op))
-        return [(word, coefficient / right) for (word, coefficient) in terms(left)]
+    return result
+end
+
+function has_scalar_operator_sum(expression::DeviceExpr)
+    operands = children(expression)
+    if expression.method === (+)
+        supports = map(operand -> isempty(SQT.domain(operand)), operands)
+        any(supports) && !all(supports) && return true
     end
-    return throw(ArgumentError("unsupported operator expression"))
+    return any(has_scalar_operator_sum, operands)
 end
-
-function multerms(left, right)
-    return [
-        (vcat(left_word, right_word), left_coefficient * right_coefficient) for
-        (left_word, left_coefficient) in left for (right_word, right_coefficient) in right
-    ]
-end
-
-physical_ref(ref::OperatorRef) = ref
-physical_ref(ref::BoundOperatorRef) = ref.physical
-function physical_expression(expression::Sym)
-    expression.expr[1] == :op && return Sym((:op, physical_ref(expression.expr[2])))
-    return Sym(Tuple(x isa Sym ? physical_expression(x) : x for x in expression.expr))
-end
-

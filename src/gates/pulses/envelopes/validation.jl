@@ -1,29 +1,29 @@
 # Validate normalized records explicitly, including raw data restored from IO.
 function _validate_shape(s::Union{Gaussian,GaussianZero,DRAG})
-    _require_positive_width("normalized sigma", s.sigma)
-    s isa DRAG && _require_finite_real("normalized beta", s.beta)
+    _envelope_require_positive("normalized sigma", s.sigma)
+    s isa DRAG && _envelope_require_real("normalized beta", s.beta)
     return nothing
 end
 
 function _validate_shape(s::Union{Sech,Bump})
-    _require_positive_width("normalized width", s.width)
-    _require_finite_real("normalized center", s.center)
-    0 <= s.center <= 1 || throw(ArgumentError("center must lie inside duration"))
-    s isa Bump && _require_positive_width("k", s.k)
+    _envelope_require_positive("normalized width", s.width)
+    _envelope_require_real("normalized center", s.center)
+    _envelope_require_range("normalized center",s.center,0,1)
+    s isa Bump && _envelope_require_positive("k", s.k)
     return nothing
 end
 
 function _validate_shape(s::Union{GaussianSquare,ErfSquare})
-    _require_positive_width("normalized sigma", s.sigma)
-    _require_finite_real("normalized ramp_time", s.ramp_time)
-    0 <= s.ramp_time <= .5 || throw(ArgumentError("Both ramps must fit duration"))
+    _envelope_require_positive("normalized sigma", s.sigma)
+    _envelope_require_real("normalized ramp_time", s.ramp_time)
+    _envelope_require_range("normalized ramp_time",s.ramp_time,0,.5)
     return nothing
 end
 
 function _validate_shape(s::InterpolatedEnvelope)
     length(s.times) == length(s.values) >= 2 || throw(ArgumentError("Need matching samples"))
-    all(t -> t isa Real && isfinite(t), s.times) && all(isfinite, s.values) ||
-        throw(ArgumentError("Nonfinite samples"))
+    foreach(t -> _require_finite_real("sample time",t),s.times)
+    foreach(value -> _envelope_require_finite("sample value",value),s.values)
     first(s.times) == 0 && last(s.times) == 1 && all(>(0), diff(collect(s.times))) ||
         throw(ArgumentError("Invalid normalized sample nodes"))
     s.interpolation === :linear || throw(ArgumentError("Only linear interpolation is supported"))
@@ -31,9 +31,9 @@ function _validate_shape(s::InterpolatedEnvelope)
 end
 
 function _validate_shape(s::RampedFlattop)
-    _require_finite_real("rise_time", s.rise_time) >= 0 || throw(ArgumentError("Negative rise"))
-    _require_finite_real("fall_time", s.fall_time) >= 0 || throw(ArgumentError("Negative fall"))
-    _checked_time_add(s.rise_time, s.fall_time) <= 1 || throw(ArgumentError("Ramps must fit duration"))
+    _envelope_require_nonnegative("rise_time",s.rise_time)
+    _envelope_require_nonnegative("fall_time",s.fall_time)
+    _envelope_require_condition(_envelope_time_add(s.rise_time,s.fall_time) <= 1,"Ramps must fit duration")
     for source in (s.ramp_up, s.ramp_down)
         if source isa Symbol
             _ramp_source(source)
@@ -47,3 +47,8 @@ function _validate_shape(s::RampedFlattop)
     end
     return nothing
 end
+
+_envelope_symbolic(s::Union{Gaussian,GaussianZero}) = _envelope_symbolic(s.sigma)
+_envelope_symbolic(s::DRAG) = _envelope_symbolic(s.sigma) || _envelope_symbolic(s.beta)
+_envelope_symbolic(s::Sech) = _envelope_symbolic(s.width) || _envelope_symbolic(s.center)
+_envelope_symbolic(s::Bump) = _envelope_symbolic(s.width) || _envelope_symbolic(s.k) || _envelope_symbolic(s.center)

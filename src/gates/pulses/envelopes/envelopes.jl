@@ -4,16 +4,18 @@
 Reusable dimensionless shape evaluated by `envelope_value(shape, t, duration)`.
 Time is relative to pulse onset. Implement that method for custom subtypes;
 optionally implement `validate_envelope(shape, duration)` and persistence hooks.
+Builtin envelopes also accept Symbolics.Num times and real symbolic parameters;
+unresolved positivity and domain constraints are assumed during symbolic evaluation.
 """
 abstract type AbstractEnvelope end
 
-"""Evaluate a dimensionless envelope at local time `t` over `duration`."""
+"""Evaluate a dimensionless envelope at numerical or symbolic local time `t` over `duration`."""
 function envelope_value end
 
 """Validate an envelope for a positive pulse duration."""
 function validate_envelope(shape::AbstractEnvelope, duration)
-    _require_finite("Envelope value", envelope_value(shape, 0.0, duration))
-    _require_finite("Envelope value", envelope_value(shape, duration, duration))
+    _envelope_require_finite("Envelope value", envelope_value(shape, 0.0, duration))
+    _envelope_require_finite("Envelope value", envelope_value(shape, duration, duration))
     return nothing
 end
 
@@ -58,6 +60,7 @@ function _checked_time_mul(a,b)
     end
     return _require_finite_real("time product",value)
 end
+include("symbolic.jl")
 include("envelope.jl")
 include("constant.jl")
 include("gaussian.jl")

@@ -15,7 +15,7 @@ function build(device::QuantumDevice, gate::GateRecipe; parameters=Dict{Num,Numb
     components = Dict{Symbol,Component}()
     captured = capture_gate(device,gate;components)
     node = prepare_captured_node(captured.model_recipe,components)
-    extra = Sym[physical_expression(term.expression) for term in captured.terms]
+    extra = DeviceExpr[physical_expression(term.expression) for term in captured.terms]
     node,values = prepare_parameters!(node,parameters;components,extra_terms=captured.terms,expressions=extra)
     products = Set{Tuple}(word for expression in extra for (word,_) in physical_terms(expression))
     collect_required_products!(node,products)

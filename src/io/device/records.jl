@@ -99,6 +99,7 @@ _encode_save_family(x, w, path) = nothing
 function _encode_record(x, w, path)
     saved = _encode_save_family(x, w, path)
     isnothing(saved) || return saved
+    x isa _IO_PROCEDURE_RELATIONS && return _procedure_relation_record(x,w,path)
     x === nothing && return Dict("tag" => "nothing")
     x === missing && return Dict("tag" => "missing")
     x isa Num && return _encode_scalar(x, w, path)
@@ -124,7 +125,7 @@ function _encode_record(x, w, path)
     x isa AbstractControlMap && return _control_map_record(x, w, path)
     x isa Recipe && return intern_recipe!(w, x, path)
     x isa QuantumObject && return _quantum_record(x, w, path)
-    x isa Sym && return Dict("tag" => "sym", "value" => _encode_record(x.expr, w, path))
+    x isa DeviceExpr && return _encode_expression(x, w, path)
     x isa OperatorRef && return Dict("tag" => "operator", "owner" => String(x.owner), "name" => String(x.name))
     x isa BoundOperatorRef && return Dict(
         "tag" => "bound_operator",
@@ -132,6 +133,7 @@ function _encode_record(x, w, path)
         "input" => String(x.input),
         "physical" => _encode_record(x.physical, w, path),
     )
+    x isa UnitRange{<:Integer} && return Dict("tag" => "integer_range", "start" => _encode_record(first(x),w,path), "stop" => _encode_record(last(x),w,path))
     x isa SparseVector && return Dict(
         "tag" => "sparse_vector",
         "length" => length(x),
@@ -199,6 +201,13 @@ function _decode_record_inner(d, r, path)
     d isa AbstractDict && haskey(d, "tag") || _ioerror(path, "invalid record")
     tag = d["tag"]
     tag == "node_ref" && return _restore_saved_node(d, r, path)
+    tag == "recipe_procedure" && return _restore_procedure(d,r,path)
+    tag == "procedure_relation" && return _restore_procedure_relation(d,r,path)
+    if tag == "integer_range"
+        start, stop = _decode_record(d["start"],r,path), _decode_record(d["stop"],r,path)
+        start isa Integer && stop isa Integer && !(start isa Bool || stop isa Bool) || _ioerror(path,"invalid integer range")
+        return start:stop
+    end
     tag == "control_map" && return _restore_control_map(d, r, path)
     tag == "nothing" && return nothing
     tag == "missing" && return missing
@@ -223,7 +232,8 @@ function _decode_record_inner(d, r, path)
     tag == "bound_operator" && return BoundOperatorRef(
         _restore_scope!(r, d["scope"]), Symbol(d["input"]), _decode_record(d["physical"], r, path),
     )
-    tag == "sym" && return Sym(_decode_record(d["value"], r, path))
+    tag == "device_expression" && return _decode_expression(d, r, path)
+    tag == "sym" && return _decode_legacy_expression(d["value"], r, path)
     tag == "pair" && return _decode_record(d["key"], r, path) => _decode_record(d["value"], r, path)
     if tag in ("tuple", "named_tuple", "set", "array")
         values = [_decode_record(v, r, "$path/$i") for (i, v) in enumerate(d["values"])]

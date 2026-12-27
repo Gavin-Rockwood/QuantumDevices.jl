@@ -9,9 +9,8 @@ struct Gaussian{T0}
     Gaussian(::Val{:raw},sigma)=new{typeof(sigma)}(sigma)
 end
 function Gaussian(;duration=nothing,sigma,rise=_default_rise(duration),fall=_default_fall(duration))
-    _require_positive_width("duration",duration)
-    _require_finite_real("sigma",sigma)
-    sigma>0 || throw(ArgumentError("sigma must be positive"))
+    _envelope_require_positive("duration",duration)
+    _envelope_require_positive("sigma",sigma)
     return _wrap_shape(Gaussian(Val(:raw),sigma/duration),duration,rise,fall)
 end
 function Gaussian(x;duration=nothing,kwargs...)

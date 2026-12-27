@@ -46,7 +46,7 @@
         shared_model = build(sharing,Recipe(sharing,[first_q,second_q]))
         @test shared_model.spectrum ≈ [-2.,0.,0.,2.]
     end
-    for bad in (NaN,Inf,-Inf,Inf*im,"invalid",nothing,aliases["EC"],sqrt(aliases["EC"]),(1+im)*aliases["EC"])
+    for bad in (true,1+0im,1im,NaN,Inf,-Inf,Inf*im,"invalid",nothing,aliases["EC"],sqrt(aliases["EC"]),(1+im)*aliases["EC"])
         @test_throws ArgumentError component_parameters(:bad;EC=bad)
     end
 
@@ -67,6 +67,11 @@
     model = build(device,recipe)
     @test model.parameters[shared] == 3.
     @test model.spectrum ≈ [-9,-3,3,9]
+    for invalid in (true, 1+0im, 2im, NaN)
+        @test_throws ArgumentError build(device,recipe;parameters=Dict(shared=>invalid))
+        @test_throws ArgumentError Interaction(:invalid, shared*op(:left,:z), Dict(shared=>invalid))
+        invalid === true || @test_throws ArgumentError Control(:invalid, shared, Pulse(Constant(;duration=1)); relative=invalid)
+    end
     @test_throws ArgumentError build(device,recipe;parameters=Dict(shared=>NaN))
     @test_throws ArgumentError build(device,recipe;parameters=Dict(shared=>aliases["EC"]))
     default_term = Interaction(:default,shared*op(:left,:z),Dict(shared=>2.))
@@ -95,7 +100,7 @@
     coefficient=sqrt(shared)+cospi(shared)+sinpi(shared)^2
     expected=sqrt(2.)+cospi(2.)+sinpi(2.)^2
     @test evaluate(coefficient*a*b,Dict(shared=>2.),operators) ≈ expected*QT.destroy(3)*QT.num(3)
-    @test evaluate((shared*a*b)',Dict(shared=>2im),operators) ≈ -2im*(QT.destroy(3)*QT.num(3))'
+    @test_throws ArgumentError evaluate((shared*a*b)',Dict(shared=>2im),operators)
     @test isempty(QuantumDevices.refs((shared-shared)*a,:param))
     @test isempty(QuantumDevices.refs(0shared*a,:param))
     @test evaluate((shared-shared)*a,Dict(),operators) ≈ 0*QT.destroy(3)

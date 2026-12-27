@@ -8,6 +8,10 @@ function collect_required_products!(node,downstream=Set{Tuple}())
     union!(node.required_products,(word for (word,_) in node.hamiltonian_terms))
     union!(node.required_products,(((ref,false),) for ref in node.public_operators))
     for child in node.children
+        if symbolic_continuation(node.definition)
+            collect_required_products!(child,node.required_products)
+            continue
+        end
         localwords = Set{Tuple}()
         for word in node.required_products
             factor = local_product(word,child.owners)

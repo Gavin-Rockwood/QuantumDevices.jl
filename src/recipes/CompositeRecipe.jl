@@ -55,24 +55,26 @@ struct CompositeRecipe{
     dressing_options::NamedTuple
     control_maps::M
     name::Symbol
+    procedure::Union{Nothing,NamedTuple}
 
     # Direct constructors validate options; contextual capture validates mutable declarations.
     function CompositeRecipe(components::C, inputs::Union{RecipeInputs, NamedTuple}, states::S, parameters::P,
                              interactions::I, max_dimension::Int, scope::Symbol,
-                             dressing, dressing_options, control_maps::M, name::Symbol) where {C <: AbstractVector{Symbol}, S <: AbstractDict, P <: AbstractDict, I <: AbstractVector, M <: AbstractDict}
+                             dressing, dressing_options, control_maps::M, name::Symbol, procedure = nothing) where {C <: AbstractVector{Symbol}, S <: AbstractDict, P <: AbstractDict, I <: AbstractVector, M <: AbstractDict}
         if inputs isa NamedTuple
             all(name === binding.name for (name, binding) in pairs(inputs)) ||
                 throw(ArgumentError("input aliases must match binding names"))
         end
+        procedure = isnothing(procedure) ? nothing : restore_recipe_procedure(procedure)
         dressing_options = validate_recipe_dressing(dressing, dressing_options)
-        new{C, S, P, I, M}(components, inputs isa RecipeInputs ? inputs : RecipeInputs(values(inputs)), states, parameters, interactions, max_dimension, scope, dressing, dressing_options, control_maps, name)
+        new{C, S, P, I, M}(components, inputs isa RecipeInputs ? inputs : RecipeInputs(values(inputs)), states, parameters, interactions, max_dimension, scope, dressing, dressing_options, control_maps, name, procedure)
     end
 end
 
 CompositeRecipe(components,inputs,states,parameters,interactions,max_dimension,scope,
-    dressing,dressing_options,control_maps;name=recipe_name()) =
+    dressing,dressing_options,control_maps;name=recipe_name(),procedure=nothing) =
     CompositeRecipe(components,inputs,states,parameters,interactions,max_dimension,scope,
-        dressing,dressing_options,control_maps,recipe_name(name))
+        dressing,dressing_options,control_maps,recipe_name(name),procedure)
 
 # Preserve the legacy positional constructor defaults.
 CompositeRecipe(components, inputs, states, parameters, interactions, max_dimension, scope) =

@@ -1,6 +1,5 @@
-function Base.getindex(generators::Dict{OperatorRef, Function}, reference::Sym)
-    reference.expr[1] == :op || throw(ArgumentError("Expected operator reference"))
-    return generators[reference.expr[2]]
+function Base.getindex(generators::Dict{OperatorRef, Function}, reference::DeviceExpr)
+    return generators[operator_reference(reference)]
 end
 
 Base.show(io::IO, c::Component) = print(

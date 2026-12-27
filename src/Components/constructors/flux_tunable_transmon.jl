@@ -30,7 +30,7 @@ function make_flux_tunable_transmon(
             variables["d"] ^ 2 * sinpi(variables["flux"]) ^ 2,
         )
     hamiltonian =
-        4 * variables["EC"] * (op(name, :charge) - variables["ng"]) ^ 2 -
+        4 * variables["EC"] * (op(name, :charge) - variables["ng"] * operator_identity(name)) ^ 2 -
         effective_EJ * op(name, :jump) / 2
     operators, operator_generators = component_operators(name,
         Dict{String,Function}("charge" => charge_operator, "jump" => jump_operator))

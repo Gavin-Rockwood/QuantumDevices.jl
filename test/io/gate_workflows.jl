@@ -5,7 +5,7 @@
         folder = save(device; path = root)
         restored = load_device(folder)
         @test isequal(restored.parameters, device.parameters)
-        @test QuantumDevices.YAML.load_file(joinpath(folder, "device.yaml"))["schema"] == 6
+        @test QuantumDevices.YAML.load_file(joinpath(folder, "device.yaml"))["schema"] == 7
         check_portable_gate_workflow(restored)
     end
 end

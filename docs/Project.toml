@@ -1,4 +1,5 @@
 [deps]
+SymbolicQuantumTheory = "e9478f29-3415-49ea-bbc4-25a80958427f"
 Symbolics = "0c5d862f-8b57-4792-8d23-62f2024744c7"
 CairoMakie = "13f3f980-e62b-5c42-98c6-ff1f3baf88f0"
 QuantumToolbox = "6c2fb7c5-b903-41d2-bc5e-5a7c320b9fab"
@@ -13,6 +14,7 @@ QuantumDevices = "2922de0c-2856-4bd8-898b-94dde52865ea"
 JSON3 = "0f8b85d8-7281-11e9-16c2-39a750bddbf1"
 
 [compat]
+SymbolicQuantumTheory = "0.1"
 julia = "1.11"
 Documenter = "1"
 DocumenterVitepress = "0.1"
@@ -24,4 +26,5 @@ SciMLBase = ">=3.39.1"
 OptimizationOptimJL = "0.4"
 
 [sources]
+SymbolicQuantumTheory = {url = "https://github.com/Gavin-Rockwood/SymbolicQuantumTheory.jl.git", rev = "ce42b834f988d7fad6eeb3305cb7a6fbb00f2db0"}
 QuantumDevices = {path = ".."}

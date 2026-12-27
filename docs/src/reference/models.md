@@ -12,6 +12,7 @@ make_resonator
 make_transmon
 make_flux_tunable_transmon
 apply_correction
+component_algebra
 ```
 
 ## Device registration
@@ -29,6 +30,9 @@ add_interaction!
 
 ```@docs
 Recipe
+@recipe
+derive
+replay_derivation
 Leaf
 Combine
 Input
@@ -51,8 +55,13 @@ state
 
 ## Hamiltonians and runtime inputs
 
-- `get_hamiltonian(device, recipe)` and `get_hamiltonian(model)` return the
-  physical symbolic Hamiltonian.
+- `get_hamiltonian(device, recipe)` derives the effective symbolic Hamiltonian.
+  `get_hamiltonian(model)` and `get_hamiltonian(model.recipe)` read
+  `model.recipe.hamiltonian`. The resolved
+  recipe stores the corresponding `operators` and `operator_products` in
+  the model's basis. See
+  [mixed recipes](../user_guide/recipes.md#Mix-symbolic-and-numerical-steps)
+  for the order of approximation and state selection.
 - `model.H` is the stored numerical reference. Use `make_hamiltonian` to copy,
   compile, scale or shift a numerical Hamiltonian; it returns `QuantumObject`
   or `QobjEvo` for model, prepared-gate and model-plus-gate overloads.

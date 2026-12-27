@@ -6,12 +6,13 @@ struct Segment{E<:AbstractEnvelope,D<:Real,S}
     function Segment(shape::AbstractEnvelope;duration=nothing,scale=1)
         duration===nothing && (duration=_envelope_duration(shape))
         duration===nothing && throw(ArgumentError("Segment duration is required"))
-        _require_positive_width("segment duration",duration)
-        _require_finite("segment scale",scale)
+        _envelope_require_positive("segment duration",duration)
+        _envelope_require_finite("segment scale",scale)
         e=_stretch_envelope(shape,duration)
         return new{typeof(e),typeof(duration),typeof(scale)}(e,duration,scale)
     end
 end
+_envelope_symbolic(s::Segment)=_envelope_symbolic((s.shape,s.duration,s.scale))
 _segment(s::Segment)=s
 function _segment(s::NamedTuple)
     haskey(s,:shape) && all(k->k in (:shape,:duration,:scale),keys(s)) || throw(ArgumentError("Piece requires shape and only optional duration/scale"))
@@ -23,18 +24,38 @@ struct EnvelopeSequence{S<:Tuple} <: AbstractEnvelope
     function EnvelopeSequence(pieces...)
         isempty(pieces) && throw(ArgumentError("EnvelopeSequence needs pieces"))
         segments=map(_segment,pieces)
-        foldl(_checked_time_add,(s.duration for s in segments))
+        foldl(_envelope_time_add,(s.duration for s in segments))
         return new{typeof(segments)}(segments)
     end
 end
-_envelope_duration(e::EnvelopeSequence)=foldl(_checked_time_add,(s.duration for s in e.segments))
+_envelope_symbolic(e::EnvelopeSequence)=_envelope_symbolic(e.segments)
+_envelope_duration(e::EnvelopeSequence)=foldl(_envelope_time_add,(s.duration for s in e.segments))
 _envelope_duration(::AbstractEnvelope)=nothing
 function _stretch_envelope(e::EnvelopeSequence,d)
-    d==_envelope_duration(e) || throw(ArgumentError("Edit segment durations; an EnvelopeSequence cannot be stretched"))
+    _envelope_require_condition(d==_envelope_duration(e),"Edit segment durations; an EnvelopeSequence cannot be stretched")
     return e
 end
 validate_envelope(e::EnvelopeSequence,d)=(_stretch_envelope(e,d);nothing)
 function envelope_value(e::EnvelopeSequence,t,d)
+    if _envelope_symbolic(t) || any(s -> _envelope_symbolic(s.duration),e.segments)
+        starts = Real[0]
+        for segment in e.segments
+            push!(starts,_envelope_time_add(last(starts),segment.duration))
+        end
+        result = nothing
+        for i in reverse(eachindex(e.segments))
+            segment = e.segments[i]
+            stop = starts[i+1]
+            local_time = t-starts[i]
+            i>1 && (local_time=_envelope_ifelse(t<starts[i],zero(segment.duration),local_time))
+            local_time = i<length(e.segments) ?
+                _envelope_ifelse(t>=stop,segment.duration,local_time) :
+                _envelope_ifelse(t==stop,segment.duration,local_time)
+            value = segment.scale*segment.shape(local_time,segment.duration)
+            result = isnothing(result) ? value : _envelope_ifelse(t<stop,value,result)
+        end
+        return result
+    end
     start=zero(t)
     for (i,s) in enumerate(e.segments)
         stop=_checked_time_add(start,s.duration)

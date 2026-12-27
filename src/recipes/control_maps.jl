@@ -62,7 +62,7 @@ _control_map_recipe_value(value::Pair) = _control_map_recipe_value(first(value))
 _control_map_recipe_value(value::AbstractDict) = Dict(_control_map_recipe_value(k)=>_control_map_recipe_value(v) for (k,v) in value)
 _control_map_recipe_value(value::AbstractArray) = (;dimensions=size(value),items=Any[_control_map_recipe_value(v) for v in vec(value)])
 _control_map_recipe_value(value::BoundOperatorRef) = (;kind=:bound_operator,input=value.input,physical=value.physical)
-_control_map_recipe_value(value::Sym) = (;kind=:expression,content=_control_map_recipe_value(value.expr))
+_control_map_recipe_value(value::DeviceExpr) = (;kind=:expression,content=expression_key(value, _control_map_recipe_value))
 _control_map_recipe_value(value::InputBinding) = (;kind=:binding,name=value.name,
     recipe=_control_map_recipe_value(value.recipe),owners=_control_map_recipe_value(value.owners),
     operator_names=_control_map_recipe_value(value.operator_names))

@@ -187,7 +187,7 @@ Choose the baseline with `Control(name, target, pulse; relative=...)`:
 - `true` (default): add the captured target value once to the whole waveform,
   including sequence gaps, child offsets and times outside the pulse window.
 - `false`: use the pulse as the target's complete coefficient.
-- A number: add that explicit baseline to the whole waveform.
+- A finite real number adds that explicit baseline to the whole waveform.
 - An atomic parameter or its exact full String/Symbol name: read the baseline
   from the captured model's `.parameters` lookup; short names are not inferred.
 
@@ -213,6 +213,10 @@ Without controls, `make_hamiltonian(prepared)` returns a static
 - `check_endpoints(prepared; atol=0, rtol=0)`: explicitly require both endpoints
   to match the reference values. It returns `true` or throws; no smoothing occurs.
 - `pulse_tstops(prepared)`: collect pulse boundaries and gate endpoints for solvers.
+
+The value supplied to a physical target must be real and finite. A carrier
+can mix a complex envelope into a real waveform. To vary both components
+of a complex coupling directly, use [separate real controls](symbolics.md#Represent-a-complex-drive-with-two-real-inputs).
 
 ## Choose an explicit or parameter baseline
 

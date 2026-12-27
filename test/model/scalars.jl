@@ -4,7 +4,7 @@
     free = Set([x])
     for (expression,expected) in ((3*x/a,.75),(-x,-1),(x/(2a),.125),
                                    ((2+3im)*x,2+3im),(im*x,im))
-        factor,residual = QuantumDevices.split_coefficient(val(expression),fixed,free)
+        factor,residual = QuantumDevices.split_coefficient(expression,fixed,free)
         @test factor ≈ expected
         @test isequal(residual,x)
         # The compiled callback contains only x, independent of the fixed factor.
@@ -12,18 +12,18 @@
         @test callback(Dict(x=>.7),.1) == .7
     end
     for expression in (sin(3*x),x+2,(a+x)*x,exp(a*x))
-        factor,residual = QuantumDevices.split_coefficient(val(expression),fixed,free)
+        factor,residual = QuantumDevices.split_coefficient(expression,fixed,free)
         @test factor == 1
         @test QuantumDevices.residual_coefficient_function(residual,free,false)(Dict(x=>.3),.1) ≈
             evaluate(val(expression),merge(fixed,Dict(x=>.3)),Dict())
     end
-    factor,residual = QuantumDevices.split_coefficient(val(a*sin(3x)),fixed,free)
+    factor,residual = QuantumDevices.split_coefficient(a*sin(3x),fixed,free)
     @test factor == 4
     @test isequal(residual,sin(3x))
-    @test QuantumDevices.split_coefficient(val(a/2),fixed,free) == (2.,nothing)
-    @test QuantumDevices.split_coefficient(val(0*x),fixed,free) == (0,nothing)
+    @test QuantumDevices.split_coefficient(a/2,fixed,free) == (2.,nothing)
+    @test QuantumDevices.split_coefficient(0*x,fixed,free) == (0,nothing)
     # A zero fixed coefficient must not require runtime parameters.
-    zeroresult = QuantumDevices.compile_hamiltonian([((),val(a*x))],Dict{Tuple,QT.QuantumObject}(()=>QT.sigmax()),
+    zeroresult = QuantumDevices.compile_hamiltonian([((),a*x)],Dict{Tuple,QT.QuantumObject}(()=>QT.sigmax()),
         Dict(a=>0.),free,QT.qeye(2))
     @test iszero(norm(zeroresult(nothing,0.)))
 

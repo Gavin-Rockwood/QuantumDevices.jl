@@ -1,0 +1,26 @@
+recipe_nodes:
+  "9eb6c90ffc4eee1a9e917a384e21b156f6f41a9a3f399713d6fb7b82390ffa8d": "recipes/9eb6c90ffc4eee1a9e917a384e21b156f6f41a9a3f399713d6fb7b82390ffa8d.yaml"
+  "4b17b5acb107d42555e9417b1df2134de045de109a250e9c5abcc2edd8f1ebff": "recipes/4b17b5acb107d42555e9417b1df2134de045de109a250e9c5abcc2edd8f1ebff.yaml"
+  "1589d391c41af8363fdf9510a4a5b4e01969b0c1cd2615202852068cb5a0aa49": "recipes/1589d391c41af8363fdf9510a4a5b4e01969b0c1cd2615202852068cb5a0aa49.yaml"
+payload: "payloads/arrays.jld2"
+native_checkpoint: false
+root_kind: "device"
+object_nodes: {}
+definition: "definitions/device.yaml"
+producer:
+  manifest: "52eb03adc63618cccc949c4ae326feb357e185cc6fb2f25eaa03a6f403139937"
+  julia: "1.13.2"
+  quantumdevices: "0.2.0-alpha"
+  implementation: "dea868399c107fc302df186fe0e2645d49f9816f29aec07ed5e2da4e8d54b7ca"
+files:
+  payloads/arrays.jld2: "997f3d342e9abec7694a3dfadd1c5ff4b37692c3abb1709c346a183be57323c0"
+  recipes/4b17b5acb107d42555e9417b1df2134de045de109a250e9c5abcc2edd8f1ebff.yaml: "ca18453541f76af10a14bf205a232db5207b2ad66c0daa64c515a9f02e30ec42"
+  recipes/9eb6c90ffc4eee1a9e917a384e21b156f6f41a9a3f399713d6fb7b82390ffa8d.yaml: "2821356e4069d1cb1cc858d5dc201a406cd4005b4d72852808f14dcae88c35e0"
+  recipes/1589d391c41af8363fdf9510a4a5b4e01969b0c1cd2615202852068cb5a0aa49.yaml: "8790654e139bc5af10a2e0ae9c25f4801db19321dd8cb9218c6968c68fc82260"
+  definitions/device.yaml: "df5e11131cda15fd4b4b8b6e2948d0e3fc511197073904fd6644badc449abad6"
+format: "quantumdevices.bundle"
+code: []
+gate_nodes: {}
+schema: 6
+root: ~
+gates: {}

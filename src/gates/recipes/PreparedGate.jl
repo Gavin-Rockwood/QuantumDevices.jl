@@ -2,7 +2,7 @@
 struct PreparedGate{G}
     recipe::G
     model::NumericalModel
-    terms::Vector{Sym}
+    terms::Vector{DeviceExpr}
     parameters::Dict{Num,Number}
     context::Any
 end

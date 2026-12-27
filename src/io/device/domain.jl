@@ -81,6 +81,7 @@ function _domain_record(x, w, path)
     if x isa Union{Interaction, NumericalModel, QuantumGate}
         return Dict("tag" => "domain", "kind" => string(nameof(typeof(x))), "fields" => _fields_record(x, w, path))
     end
+    x isa ResolvedRecipe && _validate_recipe_assignments(x.definition,x.hamiltonian,x.operators,x.operator_products,path)
     name = string(nameof(typeof(x)))
     if haskey(_IO_DOMAIN_TYPES, name) && x isa _IO_DOMAIN_TYPES[name]
         fields = _fields_record(x, w, path)
@@ -149,12 +150,22 @@ function _restore_domain(d, r, path)
     ))
     haskey(types, kind) || _ioerror(path, "unknown domain type $kind")
     expected = Set(String.(fieldnames(types[kind])))
+    if kind == "NumericalModel"
+        legacy = Set(("recipe","H","eigensystem","operators","hamiltonian","owners","operator_products"))
+        Set(keys(d["fields"])) == legacy && (expected = legacy)
+    elseif kind == "ResolvedRecipe"
+        assignments = Set(("hamiltonian","operators","operator_products"))
+        present = intersect(Set(keys(d["fields"])),assignments)
+        isempty(present) || present == assignments || _ioerror(path,"incomplete stored recipe assignment fields")
+        isempty(present) && setdiff!(expected,assignments)
+    end
     if kind == "Control" && !haskey(d["fields"], "relative")
         delete!(expected, "relative")
         haskey(d["fields"], "mode") && push!(expected, "mode")
     end
     kind == "TrackingResult" && delete!(expected, "_lookup")
     kind == "Interaction" && !haskey(d["fields"], "defaults") && delete!(expected, "defaults")
+    kind == "ResolvedRecipe" && !haskey(d["fields"], "derivation") && delete!(expected, "derivation")
     Set(keys(d["fields"])) == expected || _ioerror(path, "domain field schema mismatch for $kind")
     f = (; (Symbol(k) => _decode_record(v, r, "$path/$k") for (k, v) in d["fields"])...)
     if kind == "Control"
@@ -200,19 +211,11 @@ function _restore_domain(d, r, path)
     kind == "PreparedGate" && return PreparedGate(
         f.recipe,
         f.model,
-        Sym[f.terms...],
+        DeviceExpr[f.terms...],
         Dict{Num, Number}(f.parameters),
         f.context,
     )
-    kind == "NumericalModel" && return NumericalModel(
-        f.recipe,
-        f.H,
-        f.eigensystem,
-        Dict{OperatorRef, QuantumObject}(f.operators),
-        f.hamiltonian,
-        Set{Symbol}(f.owners),
-        Dict{Tuple, QuantumObject}(f.operator_products),
-    )
+    kind == "NumericalModel" && return _restore_model_assignments(f,path)
     kind == "TrackingResult" && return TrackingResult(
         f.keys,
         f.saved_steps,
@@ -246,12 +249,17 @@ function _restore_domain(d, r, path)
         f.scope,
         _io_owned_map(f.operator_names),
     )
-    kind == "ResolvedRecipe" && return ResolvedRecipe(
-        f.definition,
-        _io_owned_map(f.parameters),
-        _io_owned_vector(f.inputs),
-        Val(:stored),
-    )
+    if kind == "ResolvedRecipe"
+        hamiltonian = get(f,:hamiltonian,nothing)
+        operators = get(f,:operators,nothing)
+        products = get(f,:operator_products,nothing)
+        _validate_recipe_assignments(f.definition,hamiltonian,operators,products,"$path/assignments")
+        operators = isnothing(operators) ? nothing : Dict{OperatorRef,QuantumObject}(operators)
+        products = isnothing(products) ? nothing : Dict{Tuple,QuantumObject}(products)
+        return ResolvedRecipe(f.definition,_io_owned_map(f.parameters),_io_owned_vector(f.inputs),Val(:stored);
+            derivation=_validate_stored_derivation(f.definition,get(f,:derivation,nothing),"$path/derivation"),
+            hamiltonian,operators,operator_products=products)
+    end
     kind == "Input" && return Input(f.name, f.recipe, _io_owned_vector(f.states))
     haskey(_IO_DOMAIN_TYPES, kind) || _ioerror(path, "unknown domain type $kind")
     T = _IO_DOMAIN_TYPES[kind]

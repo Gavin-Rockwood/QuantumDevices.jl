@@ -12,8 +12,9 @@ Base.@kwdef mutable struct BuildNode
     generators::Union{Nothing,Dict{OperatorRef,Function}} = nothing
     dimension::Int
     required_products::Set{Tuple} = Set{Tuple}()
-    hamiltonian::Sym
-    hamiltonian_terms::Vector{Tuple{Tuple,Sym}}
-    interaction_terms::Vector{Tuple{Tuple,Sym}} = Tuple{Tuple,Sym}[]
+    hamiltonian::DeviceExpr
+    hamiltonian_terms::Vector{Tuple{Tuple,Number}}
+    interaction_terms::Vector{Tuple{Tuple,Number}} = Tuple{Tuple,Number}[]
     public_operators::Vector{OperatorRef}
+    derivation::Union{Nothing,NamedTuple} = nothing
 end

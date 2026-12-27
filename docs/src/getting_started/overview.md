@@ -1,14 +1,17 @@
 # Installation and core concepts
 
-QuantumDevices is currently developed from a repository checkout. In a directory
-where you want to use it, open Julia and add the repository:
+To use the development branch in another Julia environment, add the
+unregistered SymbolicQuantumTheory dependency first.
 
 ```julia
 using Pkg
-Pkg.add(url="https://github.com/Gavin-Rockwood/QuantumDevices.jl")
+Pkg.add(url="https://github.com/Gavin-Rockwood/SymbolicQuantumTheory.jl.git",
+        rev="ce42b834f988d7fad6eeb3305cb7a6fbb00f2db0")
+Pkg.add(url="https://github.com/Gavin-Rockwood/QuantumDevices.jl", rev="dev")
 ```
 
-For development, activate the checkout instead:
+The project file in a local checkout already pins the backend revision.
+Activate the checkout and instantiate it directly.
 
 ```sh
 julia --project=.

@@ -82,6 +82,7 @@ Base.show(io::IO, recipe::CompositeRecipe) = print(
     ", max_dimension=",
     recipe.max_dimension,
     ", control maps=", collect(keys(recipe.control_maps)),
+    isnothing(recipe.procedure) ? "" : ", procedure=" * string(recipe.procedure.mode),
     ")",
 )
 

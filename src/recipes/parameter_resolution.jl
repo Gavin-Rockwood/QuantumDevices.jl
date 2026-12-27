@@ -8,7 +8,7 @@ _parameter_definition(source,recipes) = source isa Symbol ? lookup(recipes,sourc
 function validate_overrides(overrides, known::Set{Num})
     unknown = sort!([v for v in keys(overrides) if !is_parameter(v) || !(v in known)];by=string)
     isempty(unknown) || throw(ArgumentError("parameter overrides refer to unknown variables: $(join(string.(unknown),", "))"))
-    all(concrete_parameter_value,values(overrides)) || throw(ArgumentError("parameter values must be finite concrete numbers"))
+    all(physical_value,values(overrides)) || throw(ArgumentError("parameter values must be finite concrete real numbers"))
     return nothing
 end
 

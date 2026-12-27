@@ -10,8 +10,8 @@ symbolic component declarations ready for a model recipe.
 using QuantumDevices
 q = make_qubit(:q; frequency=1.0)
 r = make_resonator(:r; frequency=2.5, dimension=4)
-t = make_transmon(:t, 0.2, 5.0; dimension=9)
-ft = make_flux_tunable_transmon(:ft, 0.2, 9.0; dimension=9, flux=0.2)
+t = make_transmon(:t, 0.2, 5.0)
+ft = make_flux_tunable_transmon(:ft, 0.2, 9.0; flux=0.2)
 @assert t.parameters["EC"] == 0.2
 @assert Set(keys(ft.variables)) == Set(["EC","EJmax","d","ng","flux"])
 ft.hamiltonian
@@ -119,6 +119,10 @@ produces Hamiltonians and states. Continue to [build a model](models.md).
 
 ## Dimensions and convergence
 
+For fixed and flux-tunable transmons, start with the default 101 charge
+states. [Keep the lowest few energy eigenstates](recipes.md#Retain-the-lowest-transmon-levels)
+after diagonalization with a selection such as `states=Dict(t => 0:2)`.
+
 - `dimension`: default construction cutoff, stored on the component.
   Resonators require a positive integer; transmons require positive odd
   `2ncut + 1`, covering charge states `-ncut:ncut`.
@@ -166,14 +170,15 @@ Continue the constructor example to add resonator self-Kerr before registration:
 import Symbolics
 K = Symbolics.variable(:K_r)
 n = r.operators["n"]
-r_kerr = apply_correction(r, K / 2 * n * (n - 1);
+r_kerr = apply_correction(r, K / 2 * n * (n - n^0);
     parameters=Dict("K" => (K, -0.02)))
 @assert r_kerr.parameters["K"] == -0.02
 @assert !haskey(r.parameters, "K")
 r_kerr.hamiltonian
 ```
 
-The returned Hamiltonian includes Kerr; the original resonator remains unchanged.
+Here `n^0` is the identity on the resonator space. The returned Hamiltonian
+includes Kerr and the original resonator remains unchanged.
 Register `r_kerr` on the intended device to include the correction in numerical
 assembly, diagonalization and subsequent projections.
 

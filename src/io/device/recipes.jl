@@ -9,6 +9,7 @@ function _canonical_recipe_containers(value)
     return value
 end
 function canonical_recipe_record(recipe, w, path)
+    validate_recipe_procedure(recipe,path)
     fields = Dict{String, Any}()
     inline_maps = w.inline_control_maps
     w.inline_control_maps = true
@@ -18,7 +19,8 @@ function canonical_recipe_record(recipe, w, path)
             fields[String(field)] = field === :scope ? Dict(
                 "tag" => "scope",
                 "id" => _scope!(w, value),
-            ) : _encode_record(value, w, "$path/$field")
+            ) : field === :procedure && !isnothing(value) ? _procedure_record(value,w,"$path/$field") :
+                _encode_record(value, w, "$path/$field")
         end
         return _canonical_recipe_containers(Dict("kind" => string(nameof(typeof(recipe))), "fields" => fields))
     finally
@@ -59,7 +61,8 @@ function _restore_recipe_reference(r, reference, path)
         haskey(types, record["kind"]) || _ioerror(path, "unknown recipe kind")
         actual_fields = Set(keys(fields))
         expected_fields = Set(String.(fieldnames(types[record["kind"]])))
-        optional_fields = record["kind"] == "Leaf" ? Set(["name","input_defaults"]) : Set(["name"])
+        optional_fields = record["kind"] == "Leaf" ? Set(["name","input_defaults"]) :
+            record["kind"] == "CompositeRecipe" ? Set(["name","procedure"]) : Set(["name"])
         issubset(actual_fields,expected_fields) && issubset(setdiff(expected_fields,actual_fields),optional_fields) ||
             _ioerror(path, "recipe field schema mismatch")
         values = Dict(Symbol(k) => (k == "scope" ? _restore_scope!(r, v["id"]) :
@@ -85,12 +88,14 @@ function _restore_recipe_reference(r, reference, path)
                 values[:dressing_options], _io_owned_map(values[:control_maps]), name,
             )
         elseif kind == "CompositeRecipe"
-            return CompositeRecipe(
+            restored = CompositeRecipe(
                 _io_owned_vector(values[:components]), values[:inputs], _io_owned_map(values[:states]),
                 _io_owned_map(values[:parameters]), _io_owned_vector(values[:interactions]),
                 values[:max_dimension], values[:scope], values[:dressing], values[:dressing_options],
-                _io_owned_map(values[:control_maps]), name,
+                _io_owned_map(values[:control_maps]), name, get(values,:procedure,nothing),
             )
+            validate_recipe_procedure(restored,path)
+            return restored
         end
         _ioerror(path, "unknown recipe kind $kind")
     finally
@@ -123,7 +128,7 @@ function _io_working(x::CompositeRecipe)
     return CompositeRecipe(
         _io_working(x.components), _io_working(x.inputs), _io_working(x.states),
         _io_working(x.overrides), _io_working(x.interactions), x.max_dimension, x.scope, x.dressing,
-        _io_working(x.dressing_options), _io_working(x.control_maps), x.name,
+        _io_working(x.dressing_options), _io_working(x.control_maps), x.name, x.procedure,
     )
 end
 function _io_working(x::Combine)

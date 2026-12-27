@@ -26,7 +26,7 @@ struct Control{P <: AbstractPulse}
         elseif relative isa String
             target isa ControlInput && throw(ArgumentError("mapped controls require a numerical voltage baseline"))
         elseif relative isa Number
-            concrete_parameter_value(relative) || throw(ArgumentError("relative baseline must be a finite concrete number"))
+            physical_value(relative) || throw(ArgumentError("relative baseline must be a finite concrete real number"))
             target isa ControlInput && !(relative isa Real) && throw(ArgumentError("mapped control voltage baseline must be real"))
         else
             throw(ArgumentError("relative must be a Boolean, finite number, or parameter identity or full name"))

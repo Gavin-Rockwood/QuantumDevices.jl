@@ -41,12 +41,10 @@ _runtime_callback_allocations(f,p)=@allocated f(p,.2)
     prepare=QD._compile_gate_preparation(prepared.recipe,prepared.parameters,paths)
     runtime=prepare(params)
     @test valtype(typeof(runtime.runtime))===Float64
-    # Preserve real timing fields when a separate amplitude is complex.
+    # Physical control amplitudes must stay real.
     complex_params=Dict{String,Number}(params)
     complex_params["drive/amplitude"]=.4+.1im
-    complex_runtime=prepare(complex_params)
-    @test complex_runtime.runtime["drive/duration"] isa Real
-    @test complex_runtime.runtime["drive/amplitude"]==.4+.1im
+    @test_throws ArgumentError prepare(complex_params)
     @test runtime.duration==1.4
     bindings=QD._compile_gate_bindings(prepared.recipe,prepared.parameters,paths)
     callback=bindings[a]

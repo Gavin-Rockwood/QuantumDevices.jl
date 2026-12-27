@@ -14,12 +14,12 @@ using YAML
     K=Symbolics.variable(:portable_K)
     r=make_resonator(:r;dimension=4,frequency=5.)
     n=r.operators["n"]
-    corrected=apply_correction(r,K/2*n*(n-1);parameters=Dict("K"=>(K,-.02)))
+    corrected=apply_correction(r,K/2*n*(n-n^0);parameters=Dict("K"=>(K,-.02)))
     device=QuantumDevice(:corrected);add_component!(device,corrected)
     add_recipe!(device,:leaf,Leaf(component=:r))
     folder=joinpath(mktempdir(),"corrected")
     save_device(folder,device)
-    @test YAML.load_file(joinpath(folder,"device.yaml"))["schema"]==6
+    @test YAML.load_file(joinpath(folder,"device.yaml"))["schema"]==7
     restored=load_device(folder)
     @test restored.components[:r].dimension==4
     @test restored.components[:r].operator_generators["n"] === r.operator_generators["n"]

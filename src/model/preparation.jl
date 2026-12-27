@@ -6,7 +6,7 @@ function resolve_node(device,source;enforce_limits::Bool=true)
     return prepare_captured_node(captured,components;enforce_limits)
 end
 
-physical_terms(expression) = Tuple{Tuple,Sym}[(Tuple(word),coefficient) for (word,coefficient) in terms(expression)]
+physical_terms(expression) = Tuple{Tuple,Number}[(Tuple(word),coefficient) for (word,coefficient) in terms(expression)]
 
 function prepare_captured_node(definition,components;enforce_limits=true,path="target")
     if definition isa Leaf
@@ -39,15 +39,35 @@ function prepare_captured_node(definition,components;enforce_limits=true,path="t
             throw(ArgumentError("$path -> $alias: retained state out of bounds for input dimension $(child.dimension)"))
     end
     interactions = collect(Interaction,definition.interactions)
-    physical_interactions = physical_expression.([interaction.expression for interaction in interactions])
-    interaction_terms = reduce(vcat,physical_terms.(physical_interactions);init=Tuple{Tuple,Sym}[])
-    hamiltonian_terms = reduce(vcat,(child.hamiltonian_terms for child in children);init=Tuple{Tuple,Sym}[])
-    append!(hamiltonian_terms,interaction_terms)
-    hamiltonian = foldl(+,physical_interactions;init=foldl(+,(child.hamiltonian for child in children)))
+    owners = reduce(vcat,(child.owners for child in children))
     relevant = union((child.relevant for child in children)...,
         Set{Num}(variable for interaction in interactions for variable in values(interaction.variables)))
+    spec = recipe_procedure(definition)
+    !isnothing(spec) && spec.mode === :analysis && throw(ArgumentError(
+        "$path: analysis-only procedure stages cannot be built numerically"))
+    systems = isnothing(spec) ? nothing : procedure_systems(spec,components,owners)
+    result = derive_node(definition, [(;expanded=child.hamiltonian) for child in children], components; path, systems)
+    hamiltonian = result.expanded
+    derivation = nothing
+    if isnothing(spec)
+        physical_interactions = physical_expression.([interaction.expression for interaction in interactions])
+        interaction_terms = reduce(vcat,physical_terms.(physical_interactions);init=Tuple{Tuple,Number}[])
+        hamiltonian_terms = reduce(vcat,(child.hamiltonian_terms for child in children);init=Tuple{Tuple,Number}[])
+        append!(hamiltonian_terms,interaction_terms)
+    else
+        declared = Set(ref for child in children for ref in child.public_operators)
+        validate_derived_hamiltonian(result, owners, relevant, declared; path)
+        hamiltonian_terms = try
+            physical_terms(hamiltonian)
+        catch error
+            error isa InterruptException && rethrow()
+            throw(ArgumentError("$path: unsupported executable procedure output: $(sprint(showerror,error))"))
+        end
+        interaction_terms = Tuple{Tuple,Number}[]
+        derivation = derivation_record(result,spec,systems)
+    end
     return BuildNode(;definition,aliases,children,selections,interactions,relevant,
-        owners=reduce(vcat,(child.owners for child in children)),dimension=Int(dimension),
+        owners,dimension=Int(dimension),derivation,
         hamiltonian,hamiltonian_terms,interaction_terms,
         public_operators=reduce(vcat,(child.public_operators for child in children);init=OperatorRef[]))
 end

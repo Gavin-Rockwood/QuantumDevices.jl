@@ -12,11 +12,20 @@ function _region(e::Envelope,interval)
         source=source.shape
     end
     x,y=interval
-    remap(r)=r===nothing || max(r[1],x)>=min(r[2],y) ? nothing : ((max(r[1],x)-x)/(y-x),(min(r[2],y)-x)/(y-x))
-    return _raw_envelope(Region(source,(a,b)),_checked_time_mul(y-x,e.duration),remap(e.rise),remap(e.fall))
+    function remap(r)
+        r === nothing && return nothing
+        lo,hi = max(r[1],x),min(r[2],y)
+        overlap = _envelope_unwrap(lo < hi)
+        overlap isa Bool && !overlap && return nothing
+        return ((lo-x)/(y-x),(hi-x)/(y-x))
+    end
+    return _raw_envelope(Region(source,(a,b)),_envelope_time_mul(y-x,e.duration),remap(e.rise),remap(e.fall))
 end
 _shape_value(s::Region,u)=_shape_value(s.shape,s.interval[1]+(s.interval[2]-s.interval[1])*u)
-_shape_tstops(s::Region)=Tuple((u-s.interval[1])/(s.interval[2]-s.interval[1]) for u in _shape_tstops(s.shape) if s.interval[1]<u<s.interval[2])
+function _shape_tstops(s::Region)
+    return Tuple((u-s.interval[1])/(s.interval[2]-s.interval[1]) for u in _shape_tstops(s.shape)
+        if _envelope_unwrap(_envelope_and(s.interval[1]<u,u<s.interval[2])) !== false)
+end
 _physical_parameters(s::Region,d)=_physical_parameters(s.shape,d/(s.interval[2]-s.interval[1]))
 _shape_from_physical(s::Region,p,d)=Region(_shape_from_physical(s.shape,p,d/(s.interval[2]-s.interval[1])),s.interval)
 function Base.getproperty(e::Envelope,key::Symbol)
@@ -36,3 +45,5 @@ function _validate_shape(s::Region)
     _validate_shape(s.shape)
     return nothing
 end
+
+_envelope_symbolic(s::Region) = _envelope_symbolic(s.interval) || _envelope_symbolic(s.shape)

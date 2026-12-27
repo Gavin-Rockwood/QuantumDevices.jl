@@ -89,7 +89,7 @@ function _gate_only_values(prepared::PreparedGate, model::NumericalModel)
     for term in prepared.recipe.terms, variable in values(term.variables)
         haskey(model.parameters, variable) && continue
         value = get(prepared.parameters, variable, missing)
-        concrete_parameter_value(value) || throw(ArgumentError(
+        physical_value(value) || throw(ArgumentError(
             "gate-only input $variable requires a concrete prepared value"))
         result[variable] = value
     end
