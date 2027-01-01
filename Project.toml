@@ -29,6 +29,9 @@ TOML = "fa267f1f-6049-4f14-aa54-33bafae1ed76"
 UUIDs = "cf7118a7-6976-5b1a-9a39-7adc72f591a4"
 YAML = "ddb6d928-2868-570f-bddf-ab3f9cf99eb6"
 
+[sources]
+SymbolicQuantumTheory = {rev = "09c1a76d09a5ce11c390b11edc16326c254e3ce4", url = "https://github.com/Gavin-Rockwood/SymbolicQuantumTheory.jl"}
+
 [compat]
 ADTypes = "1.24.0"
 CairoMakie = ">=0.13.2"
@@ -61,6 +64,3 @@ Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [targets]
 test = ["Test", "OptimizationOptimJL"]
-
-[sources]
-SymbolicQuantumTheory = {url = "https://github.com/Gavin-Rockwood/SymbolicQuantumTheory.jl.git", rev = "ce42b834f988d7fad6eeb3305cb7a6fbb00f2db0"}
