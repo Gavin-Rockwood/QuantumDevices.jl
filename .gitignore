@@ -15,4 +15,5 @@ AGENTS.md
 docs/.execution-cache/
 docs/src/tutorials/*_assets/
 notes
+
 codegraph_src.json
