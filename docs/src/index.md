@@ -18,6 +18,7 @@ builds use small illustrations rather than expensive calibrations.
 
 The Usage Guide covers [symbolics](user_guide/symbolics.md),
 [components](user_guide/components.md), [recipes](user_guide/recipes.md),
+[Recipes with Macros](user_guide/recipes_with_macros.md),
 [numerical models](user_guide/models.md), [gates](user_guide/gates.md),
 [devices](user_guide/devices.md), [analysis tools](user_guide/analysis_tools.md)
 and [saving and loading](user_guide/persistence.md).

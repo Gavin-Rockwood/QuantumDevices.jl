@@ -28,6 +28,9 @@ add_interaction!
 
 ## Captured model definitions
 
+Start with the [direct constructor guide](../user_guide/recipes.md) or
+[Recipes with Macros](../user_guide/recipes_with_macros.md) for reusable factories.
+
 ```@docs
 Recipe
 @recipe

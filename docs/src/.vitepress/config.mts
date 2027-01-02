@@ -65,6 +65,7 @@ export default withMermaid(defineConfig({
         { text: 'Symbolics', link: '/user_guide/symbolics' },
         { text: 'Components', link: '/user_guide/components' },
         { text: 'Recipes', link: '/user_guide/recipes' },
+        { text: 'Recipes with Macros', link: '/user_guide/recipes_with_macros' },
         { text: 'Numerical Models', link: '/user_guide/models' },
         { text: 'Gates', link: '/user_guide/gates' },
         { text: 'Devices', link: '/user_guide/devices' },

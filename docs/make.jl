@@ -70,6 +70,7 @@ const PAGES = [
         "Symbolics" => "user_guide/symbolics.md",
         "Components" => "user_guide/components.md",
         "Recipes" => "user_guide/recipes.md",
+        "Recipes with Macros" => "user_guide/recipes_with_macros.md",
         "Numerical Models" => [
             "Build and inspect models" => "user_guide/models.md",
             "Parameter updates" => "user_guide/parameters.md",

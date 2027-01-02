@@ -4,6 +4,9 @@ Choose which components, couplings and states belong in a calculation before
 building numerical matrices. Start with [component declarations](components.md).
 A `Recipe` records these choices; `build` later produces a `NumericalModel`.
 
+For reusable factories with ordered construction steps, see
+[Recipes with Macros](recipes_with_macros.md).
+
 ## Declare a coupled model
 
 This example defines a four-state qubit–resonator calculation. Frequencies are
