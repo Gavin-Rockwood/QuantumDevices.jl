@@ -234,7 +234,7 @@ end
 function procedure_environment()
     return (;julia=string(VERSION), quantumdevices=string(Base.pkgversion(@__MODULE__)),
         symbolicquantumtheory=string(Base.pkgversion(SQT)),symbolics=string(Base.pkgversion(Symbolics)),
-        expected_sqt_revision="ce42b834f988d7fad6eeb3305cb7a6fbb00f2db0")
+        expected_sqt_revision="5229fc0b0422605c2f4c9ba266fb7e37d1d8626e")
 end
 
 function procedure_system_record(system)

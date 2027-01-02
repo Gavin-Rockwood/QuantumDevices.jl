@@ -30,7 +30,7 @@ UUIDs = "cf7118a7-6976-5b1a-9a39-7adc72f591a4"
 YAML = "ddb6d928-2868-570f-bddf-ab3f9cf99eb6"
 
 [sources]
-SymbolicQuantumTheory = {rev = "09c1a76d09a5ce11c390b11edc16326c254e3ce4", url = "https://github.com/Gavin-Rockwood/SymbolicQuantumTheory.jl"}
+SymbolicQuantumTheory = {rev = "5229fc0b0422605c2f4c9ba266fb7e37d1d8626e", url = "https://github.com/Gavin-Rockwood/SymbolicQuantumTheory.jl"}
 
 [compat]
 ADTypes = "1.24.0"

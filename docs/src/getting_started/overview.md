@@ -6,7 +6,7 @@ unregistered SymbolicQuantumTheory dependency first.
 ```julia
 using Pkg
 Pkg.add(url="https://github.com/Gavin-Rockwood/SymbolicQuantumTheory.jl.git",
-        rev="ce42b834f988d7fad6eeb3305cb7a6fbb00f2db0")
+        rev="5229fc0b0422605c2f4c9ba266fb7e37d1d8626e")
 Pkg.add(url="https://github.com/Gavin-Rockwood/QuantumDevices.jl", rev="dev")
 ```
 

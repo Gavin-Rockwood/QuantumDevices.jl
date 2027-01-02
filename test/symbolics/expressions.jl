@@ -103,13 +103,25 @@ end
     number = QT.num(4)
     @test evaluate(2*n*(n-n^0),Dict(),Dict(OperatorRef(:mode,:n)=>number)) ≈
         2*number*(number-QT.qeye(4))
-    error = try
-        QD.terms(2*n*(n-1))
-        nothing
-    catch error
-        error
-    end
-    @test error isa ArgumentError
-    @test occursin("n - n^0",sprint(showerror,error))
-    @test occursin("typed identity",sprint(showerror,error))
+    factor = (OperatorRef(:mode,:n),false)
+    @test Dict(QD.terms(2*n*(n-1))) == Dict((factor,factor)=>2,(factor,)=>-2)
+    @test QD.terms(2*n*(n-1)) == QD.terms(2*n*(n-n^0))
+    @test evaluate(2*n*(n-1),Dict(),Dict(OperatorRef(:mode,:n)=>number)) ≈
+        2*number*(number-QT.qeye(4))
+end
+
+@testset "Prepared native operator scalar overrides preserve defaults" begin
+    SQT = ExpressionSQT
+    p = Symbolics.variable(:prepared_operator_weight)
+    n = op(:prepared_mode,:n)
+    number = QT.num(4)
+    expression = p*n*(n-1)
+    operators = Dict(n=>number)
+    defaults = Dict(p=>2.)
+    prepared = SQT.prepare_numeric(expression,operators,defaults)
+    @test prepared() ≈ SQT.to_numeric(expression,operators,defaults)
+    @test prepared(Dict(p=>3.)) ≈ SQT.to_numeric(expression,operators,Dict(p=>3.))
+    @test prepared(Dict(p=>3.)) ≈ 3*number*(number-QT.qeye(4))
+    @test prepared() ≈ 2*number*(number-QT.qeye(4))
+    @test defaults == Dict(p=>2.)
 end
