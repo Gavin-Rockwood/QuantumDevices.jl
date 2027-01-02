@@ -193,3 +193,23 @@ end
         end
     end
 end
+
+@testset "Projection reference metadata roundtrip" begin
+    device = QuantumDevice(:projection_metadata_io)
+    q = add_component!(device, make_qubit(:q))
+    frequency = q.variables["ν"]
+    source = Recipe(device, [q])
+    recipe = Recipe(source; states=0:1, free=(frequency,), at=(frequency=>5.1,))
+    add_recipe!(device, :fixed, recipe)
+    add_gate!(device, :fixed_gate, QuantumGate(:fixed_gate, GateRecipe(recipe; duration=1.)))
+    mktempdir() do root
+        folder = save(device; path=root)
+        loaded = load_device(folder)
+        restored = loaded.recipes[:fixed]
+        @test get_gate(loaded, :fixed_gate).recipe.model_recipe === :fixed
+        @test isequal(restored.free, recipe.free)
+        @test isequal(restored.at, recipe.at)
+        @test QuantumDevices.recipe_equivalent(restored, recipe)
+        @test isequal(draft(restored).at, recipe.at)
+    end
+end

@@ -52,6 +52,11 @@ end
 
 validate_recipe_procedure(recipe::Recipe, path) = nothing
 function validate_recipe_procedure(recipe::CompositeRecipe, path)
+    projection_metadata(recipe.free, recipe.at, recipe.states, recipe.inputs, recipe.interactions, recipe.procedure)
+    if !isempty(recipe.free)
+        known = recipe_input_variables(recipe, Dict())
+        all(variable -> variable in known, recipe.free) || throw(ArgumentError("$path: free contains unknown recipe parameters"))
+    end
     operators = Dict(owner => Set(names) for binding in recipe.inputs for (owner,names) in binding.operator_names)
     return capture_procedure_refs(recipe.procedure,recipe,recipe.components,operators,[string(path)])
 end
@@ -279,12 +284,16 @@ function capture_recipe_tree(device, source, frozen, active, path, components)
             parameters, frozen ? RecipeVector(interactions) : interactions,
             definition.max_dimension, scope, definition.dressing, definition.dressing_options,
             _copy_recipe_maps(device,definition.control_maps,owners,frozen),definition.name,
-            copy_recipe_procedure(definition.procedure, definition.scope, scope))
+            copy_recipe_procedure(definition.procedure, definition.scope, scope), definition.free, definition.at)
     else
         captured = Combine(frozen ? RecipeVector(copied) : Input[copied...],
             frozen ? RecipeVector(interactions) : Union{Symbol, Interaction}[interactions...],
             parameters, definition.max_dimension, definition.dressing, definition.dressing_options,
             _copy_recipe_maps(device,definition.control_maps,owners,frozen),definition.name)
+    end
+    if composite && !isempty(captured.free)
+        known = recipe_input_variables(captured, components)
+        all(variable -> variable in known, captured.free) || capture_error(path, "free contains unknown recipe parameters")
     end
     return (; recipe = captured, owners, operators, provenance)
 end

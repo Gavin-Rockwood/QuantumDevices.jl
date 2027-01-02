@@ -15,7 +15,7 @@ struct GateRecipe{R,C,T,M}
     duration_policy::Symbol
 end
 
-function GateRecipe(model_recipe::Union{Recipe,Symbol}; controls=Control[], terms=Interaction[],
+function GateRecipe(model_recipe::Union{PreparedRecipe,Recipe,Symbol}; controls=Control[], terms=Interaction[],
     duration=nothing, metadata=(;))
     return _physical_gate(model_recipe,collect(controls),collect(Interaction,terms),duration,
         isnothing(duration) ? :auto : :explicit,deepcopy(metadata))

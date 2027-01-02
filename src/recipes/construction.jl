@@ -42,6 +42,13 @@ selects physical occupation labels in upstream component order, resolved afresh
 after parameter overrides on each build. Missing labels require a larger upstream
 retained space; label selection requires upstream dressing.
 
+`free=(parameter,)` freezes the selected projection frame while allowing those
+atomic symbolic parameters to vary during baked evaluation. Supply
+`at=(parameter=>value,)` to choose a separate projector reference point; each
+reference key must be in `free`. Both options belong on a single-input projection
+with an explicit `states` selection, without new interactions or a procedure.
+They are captured as immutable tuples and do not change `.overrides`.
+
 `Recipe(upstream; states=selection)` inherits upstream component and operator
 declarations and projects its dressed eigenstates without repeating its internal
 interactions. `Recipe((left=recipe1, right=recipe2); states=Dict(:left=>selection),
@@ -101,7 +108,7 @@ function inherited_recipe(device, inputs::NamedTuple;
                           states = Dict(), interactions = Interaction[],
                           parameters = Dict(), max_dimension::Int = 1000,
                           dressing = true, dressing_options = (;), control_maps=:auto, name=recipe_name(), procedure=nothing,
-                          systems=nothing, bindings=(;), assumptions=(), mode=:same_basis)
+                          systems=nothing, bindings=(;), assumptions=(), mode=:same_basis, free=(), at=())
     isempty(inputs) && throw(ArgumentError("inputs must be nonempty"))
     max_dimension >= 0 || throw(ArgumentError("max_dimension must be nonnegative"))
     procedure_bindings = bindings
@@ -134,7 +141,7 @@ function inherited_recipe(device, inputs::NamedTuple;
         selections[alias] = retained_states(selection)
     end
     return finish_recipe(device, owners, bindings, selections;
-        parameters, interactions, max_dimension, scope, dressing, dressing_options, control_maps, name, procedure)
+        parameters, interactions, max_dimension, scope, dressing, dressing_options, control_maps, name, procedure, free, at)
 end
 
 # Public inherited forms share finalization with explicit component construction.
@@ -162,6 +169,8 @@ function CompositeRecipe(
     bindings = (;),
     assumptions = (),
     mode = :same_basis,
+    free = (),
+    at = (),
 )
     max_dimension >= 0 || throw(ArgumentError("max_dimension must be nonnegative"))
     inputs isa NamedTuple ||
@@ -225,16 +234,21 @@ function CompositeRecipe(
         selections[alias] = retained_states(indices)
     end
     return finish_recipe(device, names, bindings, selections;
-        parameters, interactions, max_dimension, scope, dressing, dressing_options, control_maps, name, procedure)
+        parameters, interactions, max_dimension, scope, dressing, dressing_options, control_maps, name, procedure, free, at)
 end
 
 # Both public paths capture the same ordered bindings, values, interactions, and available defaults.
 function finish_recipe(device, components, bindings, states;
-                       parameters, interactions, max_dimension, scope, dressing, dressing_options, control_maps, name, procedure)
+                       parameters, interactions, max_dimension, scope, dressing, dressing_options, control_maps, name, procedure, free=(), at=())
     recipe = CompositeRecipe(components, RecipeInputs(bindings), states,
         Dict{Num, Number}(parameters), Interaction[], max_dimension, scope, dressing, dressing_options,
-        _capture_recipe_maps(device,bindings,control_maps,components),recipe_name(name),procedure)
+        _capture_recipe_maps(device,bindings,control_maps,components),recipe_name(name),procedure,free,at)
     attach_interactions!(device, recipe, interactions)
+    projection_metadata(recipe.free, recipe.at, recipe.states, recipe.inputs, recipe.interactions, recipe.procedure)
+    if !isempty(recipe.free)
+        known = recipe_input_variables(recipe, isnothing(device) ? Dict() : device.components)
+        all(variable -> variable in known, recipe.free) || throw(ArgumentError("free contains unknown recipe parameters"))
+    end
     operators = Dict(owner => Set(names) for binding in bindings for (owner,names) in binding.operator_names)
     capture_procedure_refs(procedure, recipe, components, operators, ["target"])
     isnothing(device) || validate_component_input_defaults(device.components)

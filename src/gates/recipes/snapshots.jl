@@ -2,6 +2,10 @@ function capture_gate(device,gate::GateRecipe;frozen=true,components=Dict{Symbol
     source = gate.model_recipe isa Symbol ? (isnothing(device) ?
         capture_error(["target"],"supply the device to capture a named gate model") :
         capture_lookup(device.recipes,gate.model_recipe,"recipe",["target"])) : gate.model_recipe
+    if source isa PreparedRecipe
+        isnothing(device) && throw(ArgumentError("supply the device to capture a prepared gate model"))
+        source = materialize_recipe(device, source)
+    end
     captured = capture_recipe_tree(device, source, frozen, Any[], ["target"], components)
     model = captured.recipe
     owners = captured.owners
@@ -19,7 +23,15 @@ function capture_gate(device,gate::GateRecipe;frozen=true,components=Dict{Symbol
         frozen ? freeze_recipe_value(gate.metadata) : thaw_recipe_value(gate.metadata))
 end
 
-draft(gate::GateRecipe) = capture_gate(nothing, gate; frozen=false)
+function draft(gate::GateRecipe)
+    if gate.model_recipe isa PreparedRecipe
+        # Physical roles retain registration identity until device capture.
+        return _physical_gate(gate.model_recipe, deepcopy(collect(gate.controls)),
+            [copy_interaction(term, false) for term in gate.terms], gate.duration,
+            gate.duration_policy, deepcopy(gate.metadata))
+    end
+    return capture_gate(nothing, gate; frozen=false)
+end
 
 
 # Physical definitions are provenance, separate from mutable numerical projections.

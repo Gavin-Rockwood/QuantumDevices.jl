@@ -123,6 +123,10 @@ function describe_graph(device, source, path = (); active = Any[], defer_solve=f
     elseif !(definition isa Union{CompositeRecipe, Combine})
         return unknown_graph(path, "unsupported recipe $(typeof(definition))")
     end
+    if definition isa CompositeRecipe
+        isempty(definition.free) || push!(details, "Free projection parameters: " * join(string.(definition.free), ", "))
+        isempty(definition.at) || push!(details, "Projector reference values: " * join((string(first(pair)) * " => " * string(last(pair)) for pair in definition.at), ", "))
+    end
     inputs = recipe_inputs(source)
     aliases = [input.name for input in inputs]
     sources = [input.recipe for input in inputs]

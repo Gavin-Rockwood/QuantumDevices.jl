@@ -80,6 +80,8 @@ function _check_reuse_recipe(recipe, captured::ResolvedRecipe, downstream=Dict{N
     isequal(recipe.dressing,saved.dressing) && isequal(_reuse_options(recipe),_reuse_options(saved)) ||
         _reuse_error("dressing choices differ")
     if recipe isa CompositeRecipe
+        isequal(recipe.free,saved.free) && isequal(recipe.at,saved.at) ||
+            _reuse_error("projection free parameters or reference values differ")
         isequal(recipe.components,saved.components) && isequal(recipe.states,saved.states) &&
             keys(recipe.inputs) == keys(saved.inputs) || _reuse_error("components, input order, or state selections differ")
         for (a,b) in zip(values(recipe.inputs),values(saved.inputs))

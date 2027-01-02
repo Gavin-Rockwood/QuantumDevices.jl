@@ -152,3 +152,122 @@ end
         @test occursin(message,sprint(showerror,error))
     end
 end
+
+@recipe macro_function_levels(q; selection=0:1) begin
+    stage = retain(q,selection;dressing=false)
+    return stage
+end
+
+@recipe macro_function_pair(q,r; selection=0:1) begin
+    left,right = retain((q,r),selection,selection)
+    pair = combine(left,right)
+    return retain(pair,0:1,0:0;dressing=false)
+end
+
+@recipe macro_function_symbolic(q; dimension=3) begin
+    approximation = MacroSQT.@procedure (mode,) begin
+        @step expand
+    end
+    stage = symbolic(q,approximation;dressing=false)
+    stage = numerical(stage;dimension)
+    return retain(stage,0:1;dressing=false)
+end
+
+@testset "Function recipe captures roles and materializes existing constructors" begin
+    QD = QuantumDevices
+    device = QuantumDevice(:function_recipe)
+    q = add_component!(device,make_resonator(:function_q;frequency=4.,dimension=3))
+    r = add_component!(device,make_resonator(:function_r;frequency=5.,dimension=3))
+    generator_calls = Ref(0)
+    for (name,generator) in collect(q.operator_generators)
+        q.operator_generators[name] = dimension -> (generator_calls[] += 1;generator(dimension))
+    end
+    prepared = macro_function_levels(q)
+    @test prepared isa PreparedRecipe
+    @test !(prepared isa Recipe)
+    @test prepared.inputs == (;q)
+    @test prepared.inputs.q === q
+    @test prepared.arguments == (;selection=0:1)
+    expected = Recipe(device,[q];states=Dict(q=>0:1),dressing=false)
+    @test QD.recipe_equivalent(materialize_recipe(device,prepared),expected)
+    @test QD.recipe_equivalent(macro_function_levels(device,q),expected)
+    selection = [0,1]
+    independent = macro_function_levels(q;selection)
+    empty!(selection)
+    @test materialize_recipe(device,independent).states[q.name] == [0,1]
+    branches = (;left=Recipe(device,[q];states=Dict(q=>0:1)),
+        right=Recipe(device,[r];states=Dict(r=>0:1)))
+    expected = Recipe(Recipe(device,branches);states=[(0,0),(1,0)],dressing=false)
+    actual = macro_function_pair(device,q,r)
+    @test QD.recipe_equivalent(actual,expected)
+    @test [input.name for input in actual.inputs[1].recipe.inputs] == [:left,:right]
+    @test graph(device,macro_function_pair(q,r)) isa QD.RecipeGraph
+    @test generator_calls[] == 0
+    @test build(device,macro_function_pair(q,r)).H ≈ build(device,expected).H
+    @test build(device,macro_function_symbolic(q;dimension=4)) isa NumericalModel
+    @test derive(device,macro_function_symbolic(q)).expanded == get_hamiltonian(device,macro_function_symbolic(q))
+    nested = @recipe (q,r) begin
+        pair = combine(macro_function_levels(q),macro_function_levels(r);dressing=false)
+        return retain(pair,0:1;dressing=false)
+    end
+    @test nested(q,r) isa PreparedRecipe
+    @test nested(device,q,r) isa Recipe
+end
+
+@testset "Function recipe validates returned dependencies and numerical boundaries" begin
+    device = QuantumDevice(:function_recipe_errors)
+    q = add_component!(device,make_resonator(:q;frequency=4.,dimension=3))
+    r = add_component!(device,make_resonator(:r;frequency=5.,dimension=3))
+    overlapping = @recipe (q,) begin
+        left = retain(q,0:1)
+        return combine(left,left)
+    end
+    @test_throws ArgumentError overlapping(q)
+    disconnected = @recipe (q,) begin
+        unused = retain(q,0:1)
+        return retain(q,0:2)
+    end
+    @test_throws ArgumentError disconnected(q)
+    missing_role = @recipe (q,r) begin
+        return retain(q,0:1)
+    end
+    @test_throws ArgumentError missing_role(q,r)
+    invalid_return = @recipe (q,) begin
+        return 1
+    end
+    @test_throws ArgumentError invalid_return(q)
+    too_late = @recipe (q,) begin
+        return symbolic(retain(q,0:1),macro_expand_procedure)
+    end
+    @test_throws ArgumentError too_late(q)
+    numerical_boundary = @recipe (q,) begin
+        return symbolic(numerical(q),macro_expand_procedure)
+    end
+    @test_throws ArgumentError numerical_boundary(q)
+    unsupported = @recipe (q,) begin
+        return numerical(q;representations=(:unsupported,))
+    end
+    @test_throws ArgumentError unsupported(q)
+    @test_throws ArgumentError macroexpand(@__MODULE__,Meta.parse(
+        "@recipe mixed(q) begin @step retain 0:1; return retain(q,0:1) end"))
+end
+
+@testset "Function recipe physical shorthand and projection defaults" begin
+    device = QuantumDevice(:function_flux)
+    c = add_component!(device,make_flux_tunable_transmon(:c;EC=0.25,EJmax=20.,dimension=5))
+    factory = @recipe (c,) begin
+        flux = c.flux
+        return retain(c,0:1;free=(flux,),at=(flux=>0.2,),parameters=Dict(flux=>0.25),dressing=false)
+    end
+    prepared = factory(c)
+    @test prepared.inputs.c === c
+    captured = materialize_recipe(device,prepared)
+    @test isequal(only(captured.free),c.variables["flux"])
+    @test isequal(first(only(captured.at)),c.variables["flux"])
+    @test last(only(captured.at)) == 0.2
+    @test captured.overrides[c.variables["flux"]] == 0.25
+    duplicate_roles = @recipe (q,r) begin
+        return retain(q,0:1)
+    end
+    @test_throws ArgumentError duplicate_roles(c,c)
+end

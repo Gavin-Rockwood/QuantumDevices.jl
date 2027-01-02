@@ -36,6 +36,8 @@ end
 
 """Add a coupling scoped exclusively to this composite's symbolic input operators."""
 function add_interaction!(recipe::CompositeRecipe, interaction::Interaction)
+    isempty(recipe.free) && isempty(recipe.at) ||
+        throw(ArgumentError("new interactions cannot be added to a projection with free or at metadata"))
     any(i -> i.name == interaction.name, recipe.interactions) &&
         throw(ArgumentError("duplicate local interaction name $(interaction.name)"))
     for ref in refs(interaction.expression, :op)

@@ -5,10 +5,10 @@ const RECIPE_COMPONENT_OPTIONS = (:inputs,:initial_dims,:interactions)
 
 function recipe_factory_signature(header)
     if Meta.isexpr(header,:call) && !isempty(header.args) && first(header.args) isa Symbol
-        name,components = first(header.args),Tuple(header.args[2:end])
+        name,components = first(header.args),Tuple(argument for argument in header.args[2:end] if !Meta.isexpr(argument,:parameters))
         Base.isidentifier(name) || throw(ArgumentError("@recipe factory name must be a simple identifier"))
     elseif Meta.isexpr(header,:tuple)
-        name,components = nothing,Tuple(header.args)
+        name,components = nothing,Tuple(argument for argument in header.args if !Meta.isexpr(argument,:parameters))
     else
         throw(ArgumentError("use @recipe name(q, ...) begin ... end or @recipe (q, ...) begin ... end"))
     end
@@ -133,30 +133,125 @@ function recipe_factory_body(body,device,components)
     return Expr(:block,statements...)
 end
 
+
+function recipe_header_keywords(header)
+    parameters = [argument for argument in header.args if Meta.isexpr(argument,:parameters)]
+    isempty(parameters) && return (),()
+    keywords = Tuple(only(parameters).args)
+    names = Tuple(keyword isa Symbol ? keyword :
+        Meta.isexpr(keyword,:kw,2) || Meta.isexpr(keyword,:(=),2) ? first(keyword.args) : nothing for keyword in keywords)
+    all(name -> name isa Symbol && Base.isidentifier(name),names) && allunique(names) ||
+        throw(ArgumentError("recipe keyword arguments require distinct simple names"))
+    return keywords,names
+end
+
+function lower_recipe_role_properties(expression, components)
+    expression isa Expr || return expression
+    expression.head in (:macrocall,:quote) && return expression
+    if Meta.isexpr(expression,:.,2) && first(expression.args) in components && last(expression.args) isa QuoteNode
+        return Expr(:call,GlobalRef(@__MODULE__,:recipe_role_property),expression.args...)
+    end
+    return Expr(expression.head,(lower_recipe_role_properties(argument,components) for argument in expression.args)...)
+end
+
+function declaration_recipe_body(body, device, components, keyword_names)
+    entries = [entry for entry in body.args if !(entry isa LineNumberNode)]
+    !isempty(entries) && Meta.isexpr(last(entries),:return,1) ||
+        throw(ArgumentError("function-style @recipe requires one final explicit return"))
+    count(entry -> Meta.isexpr(entry,:return),entries) == 1 ||
+        throw(ArgumentError("function-style @recipe requires one final explicit return"))
+    declarations = gensym(:declarations)
+    statements = Any[:($declarations = $(GlobalRef(@__MODULE__,:RecipeDeclaration))[])]
+    for operation in RECIPE_OPERATION_NAMES
+        push!(statements,:($operation = (sources...; options...) ->
+            $(GlobalRef(@__MODULE__,:recipe_operation!))($declarations,$(QuoteNode(operation)),sources...;options...)))
+    end
+    inputs = Expr(:tuple,Expr(:parameters,(Expr(:kw,name,name) for name in components)...))
+    options = Expr(:tuple,Expr(:parameters,(Expr(:kw,name,name) for name in keyword_names)...))
+    for entry in body.args
+        if entry isa LineNumberNode
+            push!(statements,entry)
+        elseif Meta.isexpr(entry,:return,1)
+            value = lower_recipe_role_properties(only(entry.args),components)
+            prepared = Expr(:call,GlobalRef(@__MODULE__,:finish_prepared_recipe),value,inputs,options,declarations)
+            result = device === nothing ? prepared : Expr(:call,GlobalRef(@__MODULE__,:materialize_recipe),device,prepared)
+            push!(statements,Expr(:return,result))
+        elseif recipe_assignment(entry)
+            lhs,rhs = entry.args
+            names = Meta.isexpr(lhs,:tuple) ? Tuple(lhs.args) : (lhs,)
+            any(name -> name === :device || name in components || name in keyword_names || name in RECIPE_OPERATION_NAMES,names) &&
+                throw(ArgumentError("recipe local assignments cannot shadow header arguments or local operations"))
+            rhs = lower_recipe_role_properties(rhs,components)
+            label = Meta.isexpr(lhs,:tuple) ? QuoteNode(names) : QuoteNode(lhs)
+            named = Expr(:call,GlobalRef(@__MODULE__,:named_recipe_declaration),rhs,label,declarations)
+            push!(statements,Expr(:(=),lhs,named))
+        else
+            throw(ArgumentError("function-style @recipe accepts local assignments and one final return; do not mix @step and function-style declarations"))
+        end
+    end
+    return Expr(:block,statements...)
+end
+
+function recipe_method_signature(name, arguments, keywords)
+    signature = Expr(:call,name)
+    isempty(keywords) || push!(signature.args,Expr(:parameters,keywords...))
+    append!(signature.args,arguments)
+    return signature
+end
+
 """
-    @recipe low_levels(q) begin
-        @step symbolic approximation
-        @step retain 0:2
+    @recipe levels(q; cutoff=0:2) begin
+        mode = symbolic(q, approximation)
+        return retain(mode, cutoff)
     end
 
-Define the ordinary factory `low_levels(device, q)`, returning an existing
-`Recipe` tree. The anonymous form `@recipe (q,) begin ... end` returns a factory.
-Local assignments and step options are evaluated once when the factory is called.
-Construction keeps SQT procedures dormant; `derive` or `build` executes them.
+Define a component-bound factory `levels(q; cutoff=0:2)` returning a
+[`PreparedRecipe`](@ref), and a device-first factory `levels(device, q; ...)`
+returning an ordinary [`Recipe`](@ref). The anonymous header `(q,)` returns a
+factory with the same two call forms. Arguments, keyword values and intermediate
+assignments are evaluated once at invocation; numerical work begins at `build`.
 
-`symbolic procedure` creates a symbolic stage, and `retain selection` selects the
-preceding stage's output. A first retain on one component selects that component.
-On multiple components it selects a default composition's combined output; use
-an explicit first `combine` step to configure the initial composition, including
-`inputs=(; ...)` branches. Step options forward to the corresponding `Recipe`
-constructor. Keep selections in `retain` steps, rather than `states=` options.
-The factory's `device` argument is available inside the block.
+The locally bound operations are `retain(source, selection, ...)`,
+`combine(left, right, ...; interactions=...)`, `symbolic(source, procedure; ...)`,
+and `numerical(source; dimension=..., dimensions=...)`. Named assignments retain
+input aliases. Tuple sources in `retain((left,right), left_states, right_states)`
+produce independent outputs; multiple selections on one source select Cartesian
+occupation labels in argument order. `numerical` sets existing component
+construction dimensions without building matrices. New operator representations
+are unsupported. Symbolic procedures must precede numerical or retained stages.
+
+Use one final explicit `return`; every declared stage and header role must feed
+that result. Physical roles remain available for expressions such as
+`q.variables["flux"]`, with `q.flux` shorthand for unambiguous undeclared fields.
+Selections accept ordinary zero-based vectors or ranges. Projection options
+`free`, `at`, and `parameters` forward to the corresponding Recipe constructor.
+
+The original ordered `@step symbolic`, `@step retain`, `@step combine` grammar
+continues to define device-first factories. It cannot be mixed with the explicit
+return grammar. Inner SQT macros retain their own syntax and scope.
 """
 macro recipe(arguments...)
     length(arguments) == 2 || throw(ArgumentError("@recipe requires a factory header and begin ... end block"))
-    name,components = recipe_factory_signature(first(arguments))
-    device = :device
-    body = recipe_factory_body(last(arguments),device,components)
-    signature = isnothing(name) ? Expr(:tuple,device,components...) : Expr(:call,name,device,components...)
-    return esc(isnothing(name) ? Expr(:->,signature,body) : Expr(:function,signature,body))
+    header,body = arguments
+    name,components = recipe_factory_signature(header)
+    keywords,keyword_names = recipe_header_keywords(header)
+    isempty(intersect(components,keyword_names)) && !(:device in keyword_names) &&
+        isempty(intersect((components...,keyword_names...),RECIPE_OPERATION_NAMES)) ||
+        throw(ArgumentError("recipe header arguments cannot shadow device or local operation names"))
+    Meta.isexpr(body,:block) || throw(ArgumentError("@recipe requires a begin ... end block"))
+    entries = [entry for entry in body.args if !(entry isa LineNumberNode)]
+    has_return = any(entry -> Meta.isexpr(entry,:return),entries)
+    has_step = any(entry -> Meta.isexpr(entry,:macrocall) && first(entry.args) === Symbol("@step"),entries)
+    has_step && has_return && throw(ArgumentError("do not mix @step and function-style recipe declarations"))
+    factory_name = isnothing(name) ? gensym(:recipe_factory) : name
+    device_argument = Expr(:(::),:device,GlobalRef(@__MODULE__,:QuantumDevice))
+    device_body = has_return ? declaration_recipe_body(body,:device,components,keyword_names) : recipe_factory_body(body,:device,components)
+    device_method = Expr(:function,recipe_method_signature(factory_name,(device_argument,components...),keywords),device_body)
+    if !has_return
+        return esc(isnothing(name) ? Expr(:let,Expr(:block),Expr(:block,device_method,factory_name)) : device_method)
+    end
+    prepared_body = declaration_recipe_body(body,nothing,components,keyword_names)
+    prepared_method = Expr(:function,recipe_method_signature(factory_name,components,keywords),prepared_body)
+    definitions = Expr(:block,device_method,prepared_method)
+    return esc(isnothing(name) ? Expr(:let,Expr(:block),Expr(:block,definitions,factory_name)) : definitions)
 end

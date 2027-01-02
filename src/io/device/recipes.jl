@@ -16,6 +16,7 @@ function canonical_recipe_record(recipe, w, path)
     try
         for field in fieldnames(typeof(recipe))
             value = getfield(recipe, field)
+            field in (:free, :at) && isempty(value) && continue
             fields[String(field)] = field === :scope ? Dict(
                 "tag" => "scope",
                 "id" => _scope!(w, value),
@@ -62,7 +63,7 @@ function _restore_recipe_reference(r, reference, path)
         actual_fields = Set(keys(fields))
         expected_fields = Set(String.(fieldnames(types[record["kind"]])))
         optional_fields = record["kind"] == "Leaf" ? Set(["name","input_defaults"]) :
-            record["kind"] == "CompositeRecipe" ? Set(["name","procedure"]) : Set(["name"])
+            record["kind"] == "CompositeRecipe" ? Set(["name","procedure","free","at"]) : Set(["name"])
         issubset(actual_fields,expected_fields) && issubset(setdiff(expected_fields,actual_fields),optional_fields) ||
             _ioerror(path, "recipe field schema mismatch")
         values = Dict(Symbol(k) => (k == "scope" ? _restore_scope!(r, v["id"]) :
@@ -92,7 +93,7 @@ function _restore_recipe_reference(r, reference, path)
                 _io_owned_vector(values[:components]), values[:inputs], _io_owned_map(values[:states]),
                 _io_owned_map(values[:parameters]), _io_owned_vector(values[:interactions]),
                 values[:max_dimension], values[:scope], values[:dressing], values[:dressing_options],
-                _io_owned_map(values[:control_maps]), name, get(values,:procedure,nothing),
+                _io_owned_map(values[:control_maps]), name, get(values,:procedure,nothing), get(values,:free,()), get(values,:at,()),
             )
             validate_recipe_procedure(restored,path)
             return restored
@@ -128,7 +129,7 @@ function _io_working(x::CompositeRecipe)
     return CompositeRecipe(
         _io_working(x.components), _io_working(x.inputs), _io_working(x.states),
         _io_working(x.overrides), _io_working(x.interactions), x.max_dimension, x.scope, x.dressing,
-        _io_working(x.dressing_options), _io_working(x.control_maps), x.name, x.procedure,
+        _io_working(x.dressing_options), _io_working(x.control_maps), x.name, x.procedure, x.free, x.at,
     )
 end
 function _io_working(x::Combine)

@@ -42,6 +42,8 @@ function prepare_captured_node(definition,components;enforce_limits=true,path="t
     owners = reduce(vcat,(child.owners for child in children))
     relevant = union((child.relevant for child in children)...,
         Set{Num}(variable for interaction in interactions for variable in values(interaction.variables)))
+    issubset(projection_free(definition), relevant) || throw(ArgumentError(
+        "$path: free projection inputs must belong to the selected source"))
     spec = recipe_procedure(definition)
     !isnothing(spec) && spec.mode === :analysis && throw(ArgumentError(
         "$path: analysis-only procedure stages cannot be built numerically"))

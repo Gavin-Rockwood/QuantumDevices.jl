@@ -1,11 +1,107 @@
 # Recipes with Macros
 
-Write a reusable sequence of model construction steps with `@recipe`, then
-apply it to different components. Start with [component declarations](components.md)
-and the [direct `Recipe` constructors](recipes.md). Both forms produce an ordinary
-`Recipe`. Use `build` to produce the numerical Hamiltonian and states.
+Reduce a coupled transmon device in stages, then reuse selected projection
+frames across flux points. Start with [component declarations](components.md)
+and the [direct `Recipe` constructors](recipes.md). `@recipe` records the
+construction; `build` produces the numerical Hamiltonian and states.
 
-## Define a reusable factory
+## Name intermediate subsystems
+
+This example reduces each charge-basis transmon before joining it to the next
+subsystem. The small seven- and nine-state charge cutoffs keep the demonstration
+quick; increase them and the retained counts for convergence studies.
+Hamiltonians use GHz, compatible with times in ns. Flux is in units of the
+superconducting flux quantum.
+
+`free=(flux,)` keeps that stage's projection columns fixed while its Hamiltonian
+changes with flux. The final selection below stays adaptive. Registered charge
+couplings enter once, at the join that first contains both participants.
+
+```@example staged_macro_recipes
+using QuantumDevices
+
+device = QuantumDevice(:staged_processor)
+q1 = add_component!(device, make_transmon(:q1, 0.25, 18.0; dimension=7))
+c = add_component!(device, make_flux_tunable_transmon(:c, 0.30, 32.0;
+    flux=0.20, dimension=9))
+q2 = add_component!(device, make_transmon(:q2, 0.27, 19.0; dimension=7))
+add_interaction!(device, Interaction(:left_link,
+    0.01 * q1.operators["charge"] * c.operators["charge"]))
+add_interaction!(device, Interaction(:right_link,
+    0.01 * c.operators["charge"] * q2.operators["charge"]))
+
+@recipe staged_processor(q1, c, q2) begin
+    flux = c.variables["flux"]
+    left = retain(q1, 0:2)
+    center = retain(c, 0:3; free=(flux,))
+    right = retain(q2, 0:2)
+    pair = combine(left, center; interactions=:auto)
+    reduced_pair = retain(pair, 0:5; free=(flux,))
+    system = combine(reduced_pair, right; interactions=:auto)
+    return retain(system, 0:7)
+end
+
+prepared = staged_processor(q1, c, q2)
+@assert prepared isa PreparedRecipe
+@assert prepared.inputs.c === c
+model_recipe = materialize_recipe(device, prepared)
+@assert model_recipe isa Recipe
+graph(device, model_recipe)
+```
+
+The first pair has 3 × 4 = 12 states and keeps six. Joining its six states to
+three `q2` levels gives 18 states; the returned definition keeps eight joint
+energy eigenstates. The tensor order is `q1`, `c`, `q2`. A single range selects
+energy ranks. Multiple ranges, such as `retain(system, 0:1, 0:0, 0:1)`, select
+dressed occupation labels in that order.
+
+Continue the same example to capture reference frames and evaluate a nearby flux.
+Each `build(baked)` starts from the captured defaults; overrides do not accumulate.
+
+```@example staged_macro_recipes
+flux = c.variables["flux"]
+baked = bake(device, prepared)
+reference = build(baked)
+shifted = build(baked; parameters=Dict(flux=>0.21))
+@assert size(reference.H) == size(shifted.H) == (8, 8)
+@assert shifted.parameters[flux] == 0.21
+
+# The device-first call captures the same definition immediately.
+device_recipe = staged_processor(device, q1, c, q2)
+@assert collect(build(device, device_recipe).spectrum) ≈ collect(reference.spectrum)
+(reference=collect(reference.spectrum), shifted=collect(shifted.spectrum))
+```
+
+The two spectra describe the same retained hierarchy at different operating
+points. The coupler and pair projection frames stay fixed, while the final eight
+states are selected again. Add `free=(flux,)` to the final `retain` to freeze that
+projection too. Use `at=(flux=>0.20,)` alongside `free` when its projector needs a
+reference point different from the evaluated value. These choices belong to the
+projection that owns the frame and leave `recipe.overrides` unchanged.
+
+`PreparedRecipe` preserves the physical header roles in `.inputs` and keyword
+values in `.arguments`; materialization resolves device registrations without
+building matrices. Local assignments, tuple destructuring and nested recipe
+calls can name intermediate results. Every declared stage must feed the explicit
+`return`. Keep symbolic procedures before `retain` or `numerical`.
+`numerical(source; dimension=7)` or ordered `dimensions=(7, 9)` sets existing
+component construction dimensions; arbitrary new operator representations are
+not supported.
+
+`GateRecipe(prepared; duration=1.0)` accepts the declaration directly.
+`build(device, gate_recipe)` materializes and captures its concrete recipe tree.
+`add_gate!` also captures that tree for registration; saving the registered device
+preserves it, including projection references and free identities. Use
+`detach(device, gate_recipe)` for an independent concrete gate before standalone
+save. Loading restores defining data without executing macro bodies or symbolic
+procedures. Bake a restored definition to recreate reusable frames.
+
+## Use ordered steps
+
+The legacy `@step` form remains available for short linear constructions. These
+factories take the device first and return ordinary recipes.
+
+### Define a reusable factory
 
 Keep the lowest two energy eigenstates of either resonator in a small device.
 The construction cutoff is three states for each resonator. Retaining `0:1`

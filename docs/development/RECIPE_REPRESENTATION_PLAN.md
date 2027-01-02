@@ -1,8 +1,22 @@
 # Component declarations, symbolic recipes and reusable projections
 
-**Proposed implementation and source audit.** This extends the [ordered recipe plan](RECIPE_IMPLEMENTATION_PLAN.md).
-The [project guide](PROJECT_GUIDE.md) describes the current contracts. Change those contracts
-only alongside the implementation and migration tests below.
+**Implementation status and remaining design.** This extends the
+[ordered recipe plan](RECIPE_IMPLEMENTATION_PLAN.md). The implemented subset now
+includes function-style `@recipe` declarations with named branches, explicit
+returns, local and joint selections, `PreparedRecipe` materialization, projection
+`free`/`at` metadata and in-memory `BakedRecipe` evaluation with captured reference
+frames and reusable SQT numerical coefficient evaluators. Existing component
+construction dimensions can be supplied through
+`numerical`; symbolic work must precede numerical boundaries. Gate capture and
+schema-7 persistence preserve the resulting concrete recipe trees and metadata.
+
+The broader design below still proposes `@component`, new operator
+representations, persistent projection edge maps, lazy recovery of unseen
+operator products, and the corresponding
+schema-8 migration and full dependency-based cache invalidation. The
+[current macro guide](../src/user_guide/recipes_with_macros.md) demonstrates the
+supported subset. The [project guide](PROJECT_GUIDE.md) describes the surrounding
+contracts; extend them alongside implementation and migration tests.
 
 The target workflow is to choose a basis once at a coupler bias, sweep flux without
 repeating that projection, then add a drive whose operator product was unknown at build
@@ -10,11 +24,12 @@ time. The same recipe interface should support a symbolic approximation before t
 matrix is generated. Success requires both the right spectrum and the right matrix
 elements in the captured coordinates.
 
-## Audit of the current implementation
+## Pre-implementation architecture audit
 
 The original audit covered QuantumDevices `c69e95b` and SymbolicQuantumTheory
 (SQT) `09c1a76`. The dependency update moves the project to SQT `5229fc0`
-for the numerical API below. BakedRecipe remains a proposal.
+for the numerical API below. This table records the architecture before the
+implemented subset above; it is retained to explain the remaining design work.
 Paths in the tables are relative to [src](../../src/) or [test](../../test/) as indicated.
 
 | Boundary | Current flow and evidence | Implication |
@@ -112,17 +127,11 @@ end
 
 @recipe pair(q, c; bias=0.25) begin
     flux = c.variables["flux"]
-    @parameters begin
-        flux = bias
-    end
-    @step retain 0:3 0:5 at=(flux=>bias,)
-    @free flux
-    @interactions begin
-        link = 0.04 * q.operators["charge"] * c.operators["charge"]
-    end
-    @step combine
-    @step retain 0:1 0:0
-    @free flux
+    left = retain(q, 0:3)
+    center = retain(c, 0:5; parameters=Dict(flux=>bias), free=(flux,))
+    link = Interaction(:link, 0.04 * q.operators["charge"] * c.operators["charge"])
+    system = combine(left, center; interactions=[link])
+    return retain(system, 0:1, 0:0; free=(flux,))
 end
 
 r = pair(q, c)                  # PreparedRecipe
@@ -134,9 +143,128 @@ shifted = build(baked; parameters=Dict(c.variables["flux"]=>0.26))
 Here both inputs are charge-basis transmons and the second is tunable.
 The first selection gives 4 × 6 states. The last selects two dressed labels
 for spectroscopy. Keep more states for leakage-sensitive evolution. Frequencies
-are in E/h, flux in Φext/Φ₀. The repeated bias illustrates two roles. Omit
-`at` when the resolved reference already supplies it. Leave off the last
-`@free` to reselect the dressed states at each sweep point.
+are in E/h, flux in Φext/Φ₀. The reference bias supplies the default
+evaluation point. Specify `at=(flux=>bias,)` on a retain call when the
+projector needs a separate reference. Omit the last `free` keyword to
+reselect the dressed states at each sweep point.
+
+### Build a hierarchy in one recipe
+
+Make the common case read from top to bottom. A qubit, tunable coupler
+and second qubit each start in their own large charge basis. Reduce the
+three local bases before constructing any tensor product. The following
+syntax is proposed. The [current macro guide](../src/user_guide/recipes_with_macros.md)
+describes the interface available today.
+
+```julia
+@recipe processor(q1, c, q2) begin
+    left = retain(q1, 0:2)
+    center = retain(c, 0:3)
+    right = retain(q2, 0:2)
+    system = combine(left, center, right; interactions=:auto)
+    return retain(system, 0:7)
+end
+```
+
+| Result | Input | Size at build |
+|---|---|---|
+| `left`, `center`, `right` | Independent q1, c and q2 Hamiltonians | 3, 4 and 3 |
+| `system` | The three retained subsystems in argument order, with registered links | 36 |
+| Returned recipe | The lowest eight eigenstates of `system` | 8 |
+
+Replacing the final line with `return retain(system, 0:1, 0:0, 0:1)`
+selects the four dressed qubit occupations with the coupler in its ground
+occupation. These can differ from the four lowest energy ranks. Use enough
+states for leakage when simulating a gate.
+
+Today the same **eight-state** calculation can be written in a single
+factory with local constructors. This example assumes registered components
+and couplings. It is the numerical regression fixture for the short form.
+
+```julia
+@recipe processor_current(q1, c, q2) begin
+    left = Recipe(device, [q1]; states=Dict(q1=>0:2))
+    center = Recipe(device, [c]; states=Dict(c=>0:3))
+    right = Recipe(device, [q2]; states=Dict(q2=>0:2))
+    inputs = (; left, center, right)
+    @step combine inputs=inputs interactions=:auto
+    @step retain 0:7
+end
+
+recipe = processor_current(device, q1, c, q2)
+graph(device, recipe)
+model = build(device, recipe)
+```
+
+#### Reduce a group before joining the rest
+
+Name a subsystem when its output feeds a later calculation. Only the
+arguments to each call enter it. Here `right` first enters at the second
+combine. No extra block, input list or separate factory is needed.
+
+```julia
+@recipe staged_processor(q1, c, q2) begin
+    flux = c.variables["flux"]
+    left = retain(q1, 0:2)
+    center = retain(c, 0:3; free=(flux,))
+    right = retain(q2, 0:2)
+
+    pair = combine(left, center; interactions=:auto)
+    reduced_pair = retain(pair, 0:5; free=(flux,))
+
+    system = combine(reduced_pair, right; interactions=:auto)
+    return retain(system, 0:7)
+end
+```
+
+The pair has 12 states before reduction and six after. The outer join
+combines the six pair states with three untouched q2 levels, giving 18
+states before the final eight. This is a different approximation from
+the 36-state calculation. Validate it against the equivalent nested tree,
+then increase the pair cutoff to check convergence. With all 12 pair states
+retained the spectra should agree with the flat model. Compare subspaces
+or observables when eigenvectors differ by phases or degenerate rotations.
+
+**Check against the existing API.** The constructor equivalents were run
+at `42bfbc2` using nine charge states per input, (EC, EJ) values of
+(0.25, 18) and (0.27, 19) GHz, a zero-flux coupler with (EC, EJmax)
+of (0.30, 32) GHz and two 0.01 GHz charge–charge links. Graph inspection
+confirmed the 36-state joint model and the 18-state alternative. Both
+produced eight states. The full 12-state pair agreed with the flat spectrum
+under Julia's default approximate comparison. Six pair states shifted the
+largest absolute energy difference among the eight to about 2.76 × 10⁻⁵ GHz.
+This small fixture checks construction order only. It establishes no
+convergence threshold for a physical device.
+
+Only q1–c coupling belongs to the pair. Links from either member to q2
+enter at the outer join. For a flux sweep, the local coupler and pair
+projectors are fixed. The final eight-state projection is adaptive. Use
+`return retain(system, 0:7; free=(flux,))` to freeze it too.
+
+#### How to read and capture a recipe
+
+1. Every operation takes an explicit source and returns a new declaration.
+   A local assignment names the result. Reassigning a local changes what
+   subsequent lines see. Earlier results keep their inputs. Physical roles
+   in the header stay available for expressions such as `c.variables["flux"]`.
+2. `combine` uses its positional arguments in tensor order. Check disjoint
+   physical owners at each join. For example, `combine(pair, left)` would
+   count q1 twice. Explicit interactions must span the supplied inputs.
+   `:auto` selects only registered links crossing the current join.
+3. One final `return` identifies the root. Traverse dependencies from that
+   result. Reject a missing result, a scalar result or disconnected stages
+   with the assignment name and line. Never include an unused component
+   automatically. Preserve alias paths in `graph`, including the stages
+   that own the links, free keys and dimensions.
+4. Use ordinary Julia calls inside the macro. Bind the four operation
+   names locally to private constructors. Keep user helpers, keyword values,
+   physical expressions and nested SQT procedure syntax in their own scopes.
+   Evaluate arguments once per invocation. Store the resulting declarations
+   and data bindings. Never evaluate saved Julia source on load.
+5. Keep the current ordered `@step` form and direct constructors as documented
+   entry points. Choose the grammar per recipe body. Reject mixed outer
+   styles with a diagnostic. Inner `@step` lines in an SQT procedure always
+   belong to SQT. Both forms share the same physical and stage validation.
 
 ### PreparedRecipe and BakedRecipe
 
@@ -206,30 +334,22 @@ existing control and time-dependence contract.
 
 ### One selection command
 
-- One collection of integers selects zero-based energy ranks. Explicit tuples select
-  tracked occupations. Preserve existing single-selection semantics, including
-  the implicit joint composition on multiple raw inputs.
-- Before combine, multiple collections select each independent input in tensor
-  order. Apply each locally before any product allocation. A grouped branch
-  accepts its own tuple collection. If the recipe ends here, combine once with
-  no new links. Require explicit combine for pending interactions.
-- After combine, multiple integer collections form one Cartesian set of dressed
-  labels in physical component order. Enumerate the last axis fastest. Verify
-  arity, nonempty axes, uniqueness, nonnegative integer types and product size
-  before expansion. Check actual label coverage at solve time. Never silently
-  substitute energy ranks when tracking is disabled. Keep stable energy order
-  for pure reductions and record the request-to-column permutation.
-- A first multi-input symbolic or numerical step acts independently per input
-  when a later explicit combine separates the branches. Without that combine,
-  preserve existing joint symbolic factory semantics. Use named `@inputs` for
-  different local workflows. Reject ambiguous partial joins and repeated joins
-  at one level. Nest recipes for further joins.
-- `@inputs` binds existing recipes by alias. `@parameters` supplies ordinary
-  reference overrides for the enclosing factory. `@interactions` supplies
-  named expressions to the next combine exactly once. Reject duplicate section
-  and keyword sources. Bind by owner and consuming scope after branch ordering.
-  Allow local assignments and keyword defaults, evaluate each expression once
-  at invocation, and keep generators and procedures dormant.
+| Proposed call | Selection |
+|---|---|
+| `retain(q, 0:2)` | The lowest three energy eigenstates of q. |
+| `left, right = retain((q1, q2), 0:2, 0:3)` | Two independent local selections. Return a tuple of declarations without a tensor product. Equivalent to two individual calls. |
+| `retain(system, 0:5)` | Six joint energy eigenstates of the supplied system. |
+| `retain(system, 0:1, 0:2)` | Cartesian product of dressed occupations on a two-component system. |
+| `retain(system, [(0,0), (1,1)])` | Two specific dressed labels. |
+
+The first argument distinguishes a tuple of independent sources from one
+joint result. A tuple needs one selection per input. For a joint result,
+check ranges against flattened physical component order. Enumerate the last
+axis fastest. Check uniqueness, nonnegative integer types and size before
+Cartesian expansion. Check label coverage at solve time and require tracking
+for occupation labels. Preserve the stable energy order for pure reductions
+and record the request-to-column permutation. The existing single-selection
+`@step retain` keeps its current default composition on multiple inputs.
 
 ### Representation and expression rules
 
@@ -280,8 +400,8 @@ generator matrices, even when its symbolic ancestry has no numerical assignments
    overrides only projector construction for its selected keys, even on a fresh
    build. Require those keys in the adjacent free set. For a fully adaptive
    comparison omit both annotations. Never mutate device defaults.
-2. Bind `@free` to the immediately preceding retain. Accept space-separated
-   identities or a block. Partition by branch dependency, applying a shared
+2. Bind `free=(flux,)` on the retain call that owns the projection.
+   Accept multiple physical identities in the tuple. Partition by branch dependency, applying a shared
    identity on each affected input. Reject duplicates, unrelated identities,
    unknown or missing values and parameters eliminated by the effective formula.
    References on separate edges may differ. Resolve each reference subtree
@@ -349,10 +469,13 @@ optional arguments on extended methods.
 | `Components/macro.jl` (new) · `macro component(name, body)` | Expand sections into a hygienic named constructor with required/default physical keywords, dimension, subscript, label and metadata. Reject duplicate names, missing Hamiltonian and collisions with local identity I. Bind I to the owner identity. Call existing parameter, operator and Component constructors once per invocation. No generated global registry. |
 | `recipes/stages.jl` (new) · `stage_spec(operation; representations=(), at=(), free=())` | Direct Recipe constructors and macro lowering return a normalized StageSpec. Validate keyword placement, identity uniqueness and immutable copies. Thread through `construction.jl` finish_recipe and inherited_recipe. Add equivalent Recipe keywords `operation`, `representations`, `at`, `free`. |
 | `recipes/stages.jl` · `stage_state(definition, children; path=())` | Capture, graph, derive and preparation return operation, ordered owners and symbolic/numerical state. Validate after names resolve, before running any user code. Report offending path and first numerical boundary. Preserve legacy Leaf and Combine handling. |
-| `recipes/macro.jl` · `recipe_factory_signature(header)`, `recipe_factory_body(body, device, components)` | Generate component-only and compatible device-first calls. Parse sections, attach free to retain and group pre-combine branches. Preserve anonymous factories, line numbers, local scope and once-only evaluation. Reject shadowing and misplaced sections. |
+| `recipes/macro.jl` · `recipe_factory_signature(header)`, `recipe_factory_body(body, device, components)` | Generate component-only and compatible device-first calls. Select legacy step lowering or the explicit return form. Preserve anonymous factories, line numbers, local scope and once-only evaluation. Protect header roles and local operation names. |
 | `recipes/PreparedRecipe.jl` (new) · `PreparedRecipe(definition, inputs::NamedTuple, arguments::NamedTuple)`, `materialize_recipe(device, r::PreparedRecipe)` | Factory calls capture validated roles and options. Device-aware callers resolve names and return an ordinary Recipe tree without numerical work. Extend build, derive, graph, bake and GateRecipe to accept the wrapper. Preserve role mappings across gate capture, detach and save/load. Test the same declaration with two distinct sets of components and independent calibration captures. |
-| `recipes/macro.jl` · `lower_recipe_step(step, branches, device, options)` | Factory expansion emits ordinary constructor calls per branch or one joint call. Use generated temporaries for shared arguments. Lower multiple local selections to alias-keyed states and joint selections to tuples. |
-| `recipes/inputs.jl` · `retain_requests(selections, aliases, owners; combined, max_dimension)` | Invoked by factories and constructor normalization. Return validated local requests or a joint vector with checked Cartesian size. Keep one-selector rules and existing bounds checks. |
+| `recipes/macro.jl` · `lower_recipe_body(body, components; path)` | Emit local constructor bindings and Julia assignments. Capture the final returned declaration and attach names for inspection. Preserve nested SQT macro expressions. Keep existing lower_recipe_step for legacy bodies. |
+| `recipes/operations.jl` (new) · `retain(source, selection, more...; at=(), free=(), parameters=Dict(), kwargs...)` | Local call returns a projection declaration or a tuple of independent projections. Normalize selections with existing retained_states validation. Record free and at on the owning projection. |
+| `recipes/operations.jl` · `combine(first, second, rest...; interactions=(), kwargs...)` | Local call returns a composite declaration with ordered input aliases. Reject overlapping ownership. Resolve registered interactions once at device capture. |
+| `recipes/operations.jl` · `symbolic(source, procedure; kwargs...)` | Local call captures an SQT declaration for one symbolic input, including a joined system. Validate bindings and the numerical boundary without running the procedure. |
+| `recipes/operations.jl` · `numerical(source; dimension=nothing, dimensions=nothing, representations=())` | Local call declares realization of one input or joint result. Accept one dimension for a single space or an ordered tuple for multiple spaces. Reject conflicting options. No matrices are built here. |
 | `recipes/snapshots.jl`, `equivalence.jl`, `graph.jl`, `display.jl` · `copy_stage_spec(spec, old_scope, new_scope)`, `planned_stage_details(definition, sources; defer_solve=false)` | Snapshot and draft rebind scoped atoms, freeze data and include spec in structural comparison and hash. Graph reports realization, dimensions, references, free keys and unresolved inputs without executing anything. Exclude numerical caches from equality. |
 
 ### 2. Symbolic execution and realization
@@ -361,7 +484,7 @@ optional arguments on extended methods.
 |---|---|
 | `model/derivation.jl` · `derive_node(definition, children, components; path, systems=nothing)` | Shared inspection and build pass returns formula, history and active operator declarations. Carry outputs through consecutive procedures. Transform interactions into the same representation or reject unmapped references. Never rerun a procedure for graph, gate reuse or load. |
 | `recipes/procedures.jl` · `capture_procedure(source; systems=(), bindings=(;), assumptions=(), mode=:same_basis)` | Extend with an explicit representation-changing mode. Store declarative output atoms and source-to-output maps in the stage spec. Preserve same-basis checks and analysis-only restrictions. Validate bindings against the pinned loader. |
-| `model/representations.jl` (new) · `realize_operators(result, declarations, dimensions; path)` | Preparation maps surviving owner/atom identities to generator assignments and dimensions. First support one declared oscillator per owner with annihilation, adjoint, number and identity, e.g. `@step numerical dimensions=(8,8)`. Require explicit `representations=(... ,)` when ambiguous. Reject missing maps, invalid dimensions, residual operator functions and unresolved domains before generation. Validate generated QuantumToolbox dimensions and units. |
+| `model/representations.jl` (new) · `realize_operators(result, declarations, dimensions; path)` | Preparation maps surviving owner/atom identities to generator assignments and dimensions. First support one declared oscillator per owner with annihilation, adjoint, number and identity, e.g. `numerical(pair; dimensions=(8,8))`. Require explicit `representations=(... ,)` when ambiguous. Reject missing maps, invalid dimensions, residual operator functions and unresolved domains before generation. Validate generated QuantumToolbox dimensions and units. |
 | `model/preparation.jl` · `prepare_captured_node(definition, components; enforce_limits=true, path="target")` | Consume a symbolic prefix as formulas, then create executable BuildNodes at numerical boundaries. Check tensor limits before allocation. Keep symbolic provenance without fake matrices. Defer expensive child solves to real selections, dressing or terminal output. |
 | `symbolics/terms.jl` · `ordered_terms(expression::DeviceExpr)` | Numerical preparation, gate terms and I/O validation lower neutral expressions to coefficient/word pairs using the existing tuple convention. Reject unsupported operations and unresolved scalar domains. Audit all `terms` callers to avoid a hidden simplifying path. |
 | `recipes/procedures.jl` · `run_procedure(spec, H::DeviceExpr, systems; path=())`, `derivation_record(result, spec, systems)` | Derive, build and explicit replay use SQT.load_procedure with captured data bindings. Return the expression and portable history through one shared path. Validate the result against its declared representation. Report incompatible declarations or history at the stage path. |
@@ -372,19 +495,17 @@ data. Each branch must carry its own owner through the substitutions.
 
 ```julia
 @recipe oscillator(q) begin
-    @step symbolic to_boson mode=:representation representations=boson_map(q)
-    @step symbolic expand_cosine
+    mode = symbolic(q, to_boson; mode=:representation, representations=boson_map(q))
+    return symbolic(mode, expand_cosine)
 end
 
 @recipe dispersive_pair(q1, q2) begin
-    @inputs begin
-        left = oscillator(q1)
-        right = oscillator(q2)
-    end
-    @step combine interactions=[link]
-    @step symbolic dispersive_SW
-    @step numerical dimensions=(8, 8)
-    @step retain 0:5
+    left = oscillator(q1)
+    right = oscillator(q2)
+    pair = combine(left, right; interactions=[link])
+    effective = symbolic(pair, dispersive_SW)
+    model_space = numerical(effective; dimensions=(8, 8))
+    return retain(model_space, 0:5)
 end
 ```
 
@@ -433,7 +554,7 @@ corrections and arbitrary new mode counts are separate work.
 - Register new files explicitly in `Components/Components.jl`, `recipes/recipes.jl`
   and `model/model.jl`. Define StageSpec before CompositeRecipe and edge
   data before ResolvedRecipe. Load baked methods after construction.
-  Register `PreparedRecipe.jl` before macro expansion helpers. Export
+  Register `PreparedRecipe.jl` and `operations.jl` before macro expansion helpers. Export
   `@component`, `PreparedRecipe`, `bake` and `BakedRecipe` in
   `QuantumDevices.jl`.
 - Update `io/device/storage.jl` and `manifest.jl` for proposed schema 8.
@@ -473,6 +594,17 @@ it adds persisted fields. Coordinate a single schema release across the work.
 | 5 | Expose declaration syntax | New `test/components/macro.jl` and extend `test/recipes/macro.jl`. Compare constructors, keyword hygiene, required/default variables, generator identity and no eager calls. Test local versus joint ranges, tuple lists, Cartesian order, disabled tracking, alias order, keyword collisions, overflow, malformed sections and duplicate interactions. |
 | 6 | Cross-feature release checks | Extend `test/io/{procedures,objects,safety,gate_workflows}.jl` and gate runtime/reconciliation tests. Round-trip nested numerical models, request an unseen word after loading, check malformed maps and legacy fixtures. Confirm control baselines and nonlinear flux at pulse samples. Test no new work in callbacks. |
 
+Deliver the flat retain/combine/retain syntax first. Compare its graph,
+dimensions, energies, complete products and selected labels with the
+current constructor fixture in `test/recipes/macro.jl` and
+`test/model/composites.jl`. Then test named intermediate results. Test the 12 → 6 and
+18 → 8 reductions, a full-pair cutoff, two independent groups, scoped SQT,
+alias order, every coupling exactly once, no intermediate full tensor,
+and passive inspection. Reject missing returns, mixed grammars, invalid
+range counts, overlapping owners and disconnected stages. Test local reassignment,
+tuple destructuring, nested calls and unchanged legacy step examples. Test saving
+and loading the lowered tree without serializing executable macro syntax.
+
 For baking, count branch evaluations for a single free flux, two independent
 fluxes, a shared parameter and a joint nonlinear coefficient. Compare the
 SQT reusable path with one-shot evaluation and explicit projected matrices.
@@ -493,7 +625,8 @@ Register new files in `test/runtests.jl`. Before release update the
 extension examples and API reference. Replace projected-then-procedure
 examples with explicit migration examples. Keep a small comparison of adaptive
 and fixed flux sweeps. Run core, full test and normal docs commands from the
-project guide during implementation. Current work covers planning only.
+project guide during implementation. These release checks also cover the remaining
+proposed features; their presence here does not establish completed validation.
 
 Deferred work includes sampled multi-bias compression, arbitrary projector input,
 additional selection commands, component dot aliases and a general-purpose

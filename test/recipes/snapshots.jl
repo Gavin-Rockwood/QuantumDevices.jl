@@ -164,3 +164,59 @@ end
     @test QD.recipe_equivalent(captured, renamed)
     @test QD.recipe_hash(captured) == QD.recipe_hash(renamed)
 end
+
+@testset "projection reference metadata capture" begin
+    device = QuantumDevice(:projection_metadata)
+    q = add_component!(device, make_qubit(:q))
+    frequency = q.variables["ν"]
+    source = Recipe(device, [q])
+    free = [frequency]
+    at = [frequency => 5.2]
+    recipe = Recipe(source; states=0:1, free, at)
+    empty!(free)
+    empty!(at)
+    @test recipe.free === (frequency,)
+    @test recipe.at === (frequency => 5.2,)
+    @test isempty(recipe.overrides)
+    saved = add_recipe!(device, :fixed_projection, recipe)
+    copied = draft(saved)
+    @test copied.free === recipe.free
+    @test copied.at === recipe.at
+    @test QuantumDevices.recipe_equivalent(recipe, copied)
+    @test recipe.hash == copied.hash
+    @test !QuantumDevices.recipe_equivalent(recipe, Recipe(source; states=0:1))
+    text = repr(MIME"text/plain"(), graph(recipe))
+    @test occursin("Free projection parameters", text)
+    @test occursin("Projector reference values", text)
+    @test_throws ArgumentError Recipe(source; free=(frequency,))
+    @test_throws ArgumentError Recipe(source; states=0:1, free=(frequency,frequency))
+    @test_throws ArgumentError Recipe(source; states=0:1, free=(frequency + 1,))
+    @test_throws ArgumentError Recipe(source; states=0:1, at=(frequency=>5.,))
+    @test_throws ArgumentError Recipe(source; states=0:1, free=(frequency,), at=(frequency=>Inf,))
+    @test_throws ArgumentError Recipe(source; states=0:1, free=(frequency,), at=(frequency=>5.,frequency=>6.))
+    second = Symbolics.variable(:metadata_second)
+    shared = Recipe(device, [q]; interactions=[Interaction(:offset, second * op(:q,:z))], parameters=Dict(second=>0.1))
+    multiple = Recipe(shared; states=0:1, free=(frequency,second), at=(second=>0.2,))
+    @test isequal(multiple.at, (second=>0.2,))
+    unknown = Symbolics.variable(:metadata_unknown)
+    @test_throws ArgumentError Recipe(source; states=0:1, free=(unknown,))
+    @test_throws ArgumentError add_interaction!(copied, Interaction(:shift, .1 * copied.inputs.upstream.operators.z))
+end
+
+@testset "prepared gate captures physical roles" begin
+    @recipe prepared_gate_projection(q) begin
+        return retain(q, 0:1)
+    end
+    device = QuantumDevice(:prepared_gate_roles)
+    q = add_component!(device, make_qubit(:q))
+    declaration = prepared_gate_projection(q)
+    gate = QuantumGate(:prepared, GateRecipe(declaration; duration=1.))
+    @test gate.recipe.model_recipe.inputs.q === q
+    @test draft(gate.recipe).model_recipe.inputs.q === q
+    captured = QuantumDevices.capture_gate(device, gate.recipe)
+    @test captured.model_recipe isa Recipe
+    @test captured.model_recipe.components == [:q]
+    add_gate!(device, :prepared, gate)
+    @test gate.recipe.model_recipe isa Symbol
+    @test haskey(device.recipes, gate.recipe.model_recipe)
+end

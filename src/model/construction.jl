@@ -46,6 +46,9 @@ end
 # A leaf keeps generated operators in their original construction coordinates.
 # Reference H is assembled from the same complete-product cache used downstream.
 function assemble_node(node;dressed_threads=nothing,tracking_threads=missing)
+    if !isempty(projection_at(node.definition))
+        return bake_stage(node; dressed_threads, tracking_threads).model
+    end
     symbolic_continuation(node.definition) && return assemble_symbolic_continuation(node;dressed_threads,tracking_threads)
     node.definition isa Leaf || return assemble_composite(node;dressed_threads,tracking_threads)
     frame = construction_frame(node;dressed_threads,tracking_threads)

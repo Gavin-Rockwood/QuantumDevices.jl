@@ -34,6 +34,8 @@ Start with the [direct constructor guide](../user_guide/recipes.md) or
 ```@docs
 Recipe
 @recipe
+PreparedRecipe
+materialize_recipe
 derive
 replay_derivation
 Leaf
@@ -50,6 +52,8 @@ replace_recipe!
 
 ```@docs
 NumericalModel
+BakedRecipe
+bake
 build
 states
 stateindex
