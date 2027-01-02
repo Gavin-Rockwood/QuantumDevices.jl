@@ -187,9 +187,9 @@ complete products in that basis. The corresponding properties on `model`
 refer to the same data. `model.H` is the numerical Hamiltonian at the
 build parameters. Building again leaves the original declaration reusable.
 
-### Write a reusable sequence with `@recipe`
+### Write a reusable sequence with `@model_recipe`
 
-Use an SQT `@procedure` to define the algebra. Use `@recipe` to choose
+Use an SQT `@procedure` to define the algebra. Use `@model_recipe` to choose
 when to apply it and which states to keep. To see why the order matters,
 double the charging energy from 0.25 to 0.50 GHz. This deliberately large
 change makes the difference between the two retained bases easy to see.
@@ -199,13 +199,13 @@ double_charging = SQT.@procedure (t,) begin
     @step substitute charging => 2*charging
 end
 
-@recipe rewrite_first(t) begin
+@model_recipe rewrite_first(t) begin
     energy = t.variables["EC"]
     @step symbolic double_charging bindings=(charging=energy,)
     @step retain 0:2
 end
 
-@recipe select_first(t) begin
+@model_recipe select_first(t) begin
     energy = t.variables["EC"]
     @step retain 0:2
     @step symbolic double_charging bindings=(charging=energy,)
@@ -215,12 +215,13 @@ target = rewrite_first(device, q)
 graph(device, target)
 ```
 
-The first argument of each generated function is the device. The remaining
-arguments follow the component order in its header. Calling the function
-returns a `Recipe`. Local assignments run when you call the function.
+Each macro defines a reusable `RawRecipe <: Recipe`. Calling it with components
+in header order returns a `PreparedRecipe`; the device-first calls shown here
+return concrete recipes. Local assignments run when the definition is evaluated.
+See the [explicit-return workflow](recipes_with_macros.md) for component binding,
+projection-frame capture with `bake`, and `@free` declarations.
 The `bindings` keyword captures the physical variable that the procedure
 calls `charging`. Use `derive` to run the algebra or `build` to get a model.
-If another package also exports `@recipe`, write `QuantumDevices.@recipe`.
 
 ```@example transmon_levels
 early = build(device, target)
@@ -313,11 +314,11 @@ the exchange approximation. Keep `dressing=false` on each step when you
 only need the spectrum.
 
 ```@example mixed_recipe
-two_levels = @recipe (mode,) begin
+two_levels = @model_recipe (mode,) begin
     @step retain 0:1 dressing=false
 end
 
-@recipe exchange_pair(l, r) begin
+@model_recipe exchange_pair(l, r) begin
     inputs = (left=two_levels(device, l), right=two_levels(device, r))
     x = l.operators["a"]
     y = r.operators["a"]

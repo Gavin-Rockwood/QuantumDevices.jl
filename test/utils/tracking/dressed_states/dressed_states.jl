@@ -111,3 +111,47 @@ end
     @test all(x->x.degenerate,degenerate.eigensystem.tracking.diagnostics)
 end
 
+
+@testset "diagnostic history and phase rows follow physical keys" begin
+    upstream = [LabelDiagnostic(0.4, -Inf, true, false), LabelDiagnostic(1.0, 0.0, false, true)]
+    latest = [LabelDiagnostic(0.9, log(0.9), false, false), LabelDiagnostic(0.3, log(0.3), true, false)]
+    function diagnostic_tracking(keys, diagnostics)
+        accuracy = (overlaps=[0.9,0.3], minimum_overlaps=[d.minimum_overlap for d in diagnostics],
+            cumulative_log_overlaps=[d.cumulative_log_overlap for d in diagnostics],
+            low_overlap=[d.low_overlap for d in diagnostics], degenerate=[d.degenerate for d in diagnostics],
+            ambiguous=[d.ambiguous for d in diagnostics])
+        return TrackingResult(keys, (2,), 2, [QT.basis(2,1), QT.basis(2,0)],
+            (energies=[1.,0.],), [1,0], accuracy, diagnostics)
+    end
+    reference = diagnostic_tracking(((0,),(1,)), upstream)
+    result = diagnostic_tracking(reference.keys, latest)
+    cumulative = QuantumDevices.inherit_reference_diagnostics(result, reference)
+    @test cumulative.diagnostics(0).minimum_overlap == 0.4
+    @test cumulative.diagnostics(0).cumulative_log_overlap == -Inf
+    @test cumulative.diagnostics(0).low_overlap
+    @test cumulative.diagnostics(1).low_overlap && cumulative.diagnostics(1).degenerate
+    @test cumulative.diagnostics(1).ambiguous
+    @test collect(cumulative.accuracy.overlaps) == [0.9,0.3]
+    @test result.diagnostics(0).minimum_overlap == 0.9
+    @test reference.diagnostics(1).minimum_overlap == 1.0
+    @test_throws DimensionMismatch QuantumDevices.inherited_diagnostics(result, upstream[1:1])
+    wrong_order = diagnostic_tracking(reverse(reference.keys), upstream)
+    @test_throws ArgumentError QuantumDevices.inherit_reference_diagnostics(result, wrong_order)
+    rows = [(; baking=a, evaluation=b) for (a,b) in zip(upstream, latest)]
+    phased = QuantumDevices.with_phases(cumulative, rows)
+    sorted = QuantumDevices.energy_ordered_tracking(phased)
+    @test sorted.keys == ((1,),(0,))
+    for key in reference.keys
+        phase = sorted.accuracy.phases(key)
+        diagnostic = sorted.diagnostics(key)
+        @test diagnostic.minimum_overlap == min(phase.baking.minimum_overlap, phase.evaluation.minimum_overlap)
+        @test diagnostic.cumulative_log_overlap == phase.baking.cumulative_log_overlap + phase.evaluation.cumulative_log_overlap
+        @test sorted.accuracy.minimum_overlaps(key) == diagnostic.minimum_overlap
+        @test sorted.accuracy.ambiguous(key) == diagnostic.ambiguous
+    end
+    @test QuantumDevices.merge_phase(nothing, nothing) === nothing
+    @test QuantumDevices.merge_phase(nothing, upstream[1]) === upstream[1]
+    @test QuantumDevices.merge_phase(upstream[1], nothing) === upstream[1]
+    @test_throws DimensionMismatch QuantumDevices.with_phases(result, rows[1:1])
+    @test !hasproperty(result.accuracy, :phases)
+end

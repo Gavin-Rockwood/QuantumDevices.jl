@@ -80,15 +80,15 @@ The original component still has `ng=0.1`.
 Use `EC` for a sweep of the charging energy. `K` is shorthand within the
 derivation. Naming it adds no independent physical input.
 
-## Choose the numerical basis with `@recipe`
+## Choose the numerical basis with `@model_recipe`
 
-Use `@procedure` for algebra and `@recipe` to place it before or after
+Use `@procedure` for algebra and `@model_recipe` to place it before or after
 numerical steps. Here the zero-offset formula determines which states are
 lowest. The single-component build starts in the default **101 charge
 states** from `-50` to `50`, then keeps three **energy eigenstates**.
 
 ```@example symbolic_transmon
-@recipe low_levels(t) begin
+@model_recipe low_levels(t) begin
     bindings = (offset=t.variables["ng"], K=K)
     @step symbolic zero_offset bindings=bindings
     @step retain 0:2

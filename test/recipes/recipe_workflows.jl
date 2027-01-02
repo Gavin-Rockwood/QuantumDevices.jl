@@ -6,18 +6,18 @@ const workflow_approximation = WorkflowSQT.@procedure (mode,) begin
     @step substitute mode.n => -mode.n
 end
 
-@recipe workflow_low_levels(q) begin
+@model_recipe workflow_low_levels(q) begin
     approximation = workflow_approximation
     @step symbolic approximation dressing=false
     @step retain 0:2 dressing=false
 end
 
-@recipe workflow_numerical_first(q) begin
+@model_recipe workflow_numerical_first(q) begin
     @step retain 0:2 dressing=false
     @step symbolic workflow_approximation dressing=false
 end
 
-@recipe workflow_consecutive(q) begin
+@model_recipe workflow_consecutive(q) begin
     @step symbolic workflow_approximation dressing=false
     @step symbolic workflow_approximation dressing=false
     @step retain 0:2 dressing=false

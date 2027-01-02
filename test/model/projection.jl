@@ -34,6 +34,42 @@
     end
 end
 
+@testset "bounded unavailable occupation diagnostics" begin
+    labels = collect(Iterators.product(0:3,0:9,0:3))
+    lookup = Dict(label=>index for (index,label) in enumerate(labels))
+    model = (;eigensystem=(;components=(:q1,:c,:q2),tracking=(;tracked=true,_lookup=lookup)))
+    request = vec(collect(Iterators.product(0:9,0:9,0:9)))
+    error = try QuantumDevices.resolve_selection(model,request,:upstream);nothing catch err;err end
+    @test error isa ArgumentError
+    message = sprint(showerror,error)
+    @test occursin("840 of 1000 requested occupation labels are unavailable in input upstream",message)
+    @test occursin("first missing label: (4, 0, 0)",message)
+    @test occursin("q1=0:3; c=0:9; q2=0:3",message)
+    @test occursin("axis coverage only",message)
+    @test occursin("Select retained labels or retain more upstream states",message)
+    @test length(message) < 400
+    @test !occursin("(9, 9, 9)",message)
+
+    # Axis coverage does not imply that every combination of those levels exists.
+    sparse_lookup = Dict((0,0)=>1,(2,2)=>2)
+    sparse_model = (;eigensystem=(;components=(:a,:b),tracking=(;tracked=true,_lookup=sparse_lookup)))
+    error = try QuantumDevices.resolve_selection(sparse_model,[(0,2)],:sparse);nothing catch err;err end
+    @test error isa ArgumentError
+    message = sprint(showerror,error)
+    @test occursin("1 of 1 requested occupation labels",message)
+    @test occursin("a=[0, 2]; b=[0, 2]",message)
+    @test occursin("axis coverage only",message)
+
+    # Many gaps in retained levels still produce a bounded summary.
+    gapped_lookup = Dict((level,)=>index for (index,level) in enumerate(0:2:2000))
+    gapped_model = (;eigensystem=(;components=(:a,),tracking=(;tracked=true,_lookup=gapped_lookup)))
+    error = try QuantumDevices.resolve_selection(gapped_model,[(1,)],:gapped);nothing catch err;err end
+    @test error isa ArgumentError
+    message = sprint(showerror,error)
+    @test occursin("a=0:2000 (1001 selected levels; gaps)",message)
+    @test length(message) < 400
+end
+
 @testset "stable degenerate reduction order and inherited diagnostics" begin
     d=QuantumDevice(:degenerate_projection)
     a=add_component!(d,make_qubit(:a;frequency=1.))
@@ -43,9 +79,10 @@ end
     source=model.eigensystem.tracking
     minimums=[.99,.8,.7,.6]
     logs=log.(minimums)
-    accuracy=merge(getfield(source,:_accuracy),
-        (minimum_overlaps=minimums,cumulative_log_overlaps=logs))
     diagnostics=[LabelDiagnostic(minimums[i],logs[i],false,source.diagnostics[i].degenerate) for i in 1:4]
+    phases=[(baking=diagnostic,evaluation=nothing) for diagnostic in diagnostics]
+    accuracy=merge(getfield(source,:_accuracy),
+        (minimum_overlaps=minimums,cumulative_log_overlaps=logs,phases=phases))
     tracking=TrackingResult(source.keys,source.saved_steps,source.total_steps,collect(model.states),
         (energies=collect(model.spectrum),),collect(0:3),accuracy,diagnostics)
     decorated=NumericalModel(model.recipe,model.H,DressedStates(tracking,model.eigensystem.components),
@@ -63,6 +100,11 @@ end
     @test reduced.tracking.diagnostics[:] == diagnostics[[3,2,4]]
     @test reduced.tracking.accuracy.minimum_overlaps[:] == minimums[[3,2,4]]
     @test reduced.tracking.accuracy.cumulative_log_overlaps[:] == logs[[3,2,4]]
+    @test reduced.tracking.accuracy.phases[:] == phases[[3,2,4]]
+    for key in reduced.keys
+        @test reduced.tracking.accuracy.phases(key).baking == reduced.tracking.diagnostics(key)
+        @test isnothing(reduced.tracking.accuracy.phases(key).evaluation)
+    end
     @test all(isapprox.(collect(reduced.states),[QT.basis(3,i) for i in 0:2]))
     @test reduced.tracking.total_steps==source.total_steps
     @test source.keys==model.eigensystem.keys

@@ -33,8 +33,23 @@ function resolve_selection(model,request,alias)
     all(label -> length(label)==width,request) || throw(ArgumentError(
         "occupation selection for input $alias requires $width levels in component order $(model.eigensystem.components)"))
     lookup = getfield(tracking,:_lookup)
-    missing = [label for label in request if !haskey(lookup,label)]
-    isempty(missing) || throw(ArgumentError("occupation labels $missing are unavailable in input $alias; retain more upstream states"))
+    missing_count = 0
+    first_missing = nothing
+    for label in request
+        if !haskey(lookup,label)
+            missing_count += 1
+            isnothing(first_missing) && (first_missing = label)
+        end
+    end
+    if missing_count > 0
+        axes = [sort!(unique(label[index] for label in keys(lookup))) for index in 1:width]
+        available = join((string(component,"=",isempty(levels) ? "[]" : label_axis_description(levels))
+                          for (component,levels) in zip(model.eigensystem.components,axes)), "; ")
+        throw(ArgumentError(
+            "$missing_count of $(length(request)) requested occupation labels are unavailable in input $alias; " *
+            "first missing label: $first_missing. Available levels by component (axis coverage only): $available. " *
+            "Select retained labels or retain more upstream states."))
+    end
     return [tracking_row(tracking,label) for label in request]
 end
 

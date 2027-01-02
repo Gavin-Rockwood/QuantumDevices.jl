@@ -16,7 +16,9 @@ struct BakedRecipe
     branch::BakedBranch
     parameters::ParameterValues
     free::Set{Num}
+    display_aliases::Dict{Tuple,Symbol}
 end
+BakedRecipe(branch,parameters,free) = BakedRecipe(branch,parameters,free,Dict{Tuple,Symbol}())
 
 projection_free(definition) = definition isa CompositeRecipe ? Set{Num}(definition.free) : Set{Num}()
 projection_at(definition) = definition isa CompositeRecipe ? Dict{Num,Number}(definition.at) : Dict{Num,Number}()
@@ -46,7 +48,7 @@ function baked_frame(node, models; projectors=nothing, indices=nothing)
     return (;kind=:composite, identity, products, operators, initial, models, indices, projectors, tree)
 end
 
-function fixed_eigensystem(reference, H; options=normalize_dressing_options((;)), tracking_threads=1)
+function fixed_eigensystem(reference, H; options=normalize_dressing_options((;)), tracking_threads=1, split_diagnostics=false)
     energies, rotation = diagonalize(H)
     reference.tracking.tracked || return untracked_eigensystem(energies, rotation, reference.components)
     target = eigensystem_kets(rotation, length(energies))
@@ -55,10 +57,23 @@ function fixed_eigensystem(reference, H; options=normalize_dressing_options((;))
         save_steps=:end, method=options.method, tracking_threads,
         degeneracy_atol=options.degeneracy_atol, degeneracy_rtol=options.degeneracy_rtol,
         overlap_threshold=options.overlap_threshold)
-    return DressedStates(energy_ordered_tracking(tracking), reference.components)
+    cumulative = inherit_reference_diagnostics(tracking, reference.tracking)
+    if split_diagnostics
+        rows = [(; baking=phase.baking, evaluation=merge_phase(phase.evaluation, diagnostic))
+            for (phase, diagnostic) in zip(diagnostic_phases(reference.tracking), getfield(tracking, :_diagnostics))]
+        cumulative = with_phases(cumulative, rows)
+    end
+    return DressedStates(energy_ordered_tracking(cumulative), reference.components)
 end
 
-function assemble_baked_frame(node, frame; reference=nothing, evaluator=nothing, solve=true, dressed_threads=nothing, tracking_threads=missing)
+function cached_phases(model::NumericalModel)
+    tracking = model.eigensystem.tracking
+    tracking.tracked || return model
+    annotated = with_phases(tracking, diagnostic_phases(tracking))
+    return NumericalModel(model.recipe, model.H, DressedStates(annotated, model.eigensystem.components), model.owners)
+end
+
+function assemble_baked_frame(node, frame; reference=nothing, evaluator=nothing, solve=true, dressed_threads=nothing, tracking_threads=missing, split_diagnostics=false)
     if !isnothing(evaluator)
         H = hermiticity_cleanup(evaluator(node.parameters), DEFAULT_HERM_CHECK)
     elseif !isnothing(reference) || node.definition isa Leaf || frame.kind === :continuation || !isnothing(node.derivation)
@@ -73,17 +88,18 @@ function assemble_baked_frame(node, frame; reference=nothing, evaluator=nothing,
     elseif !isnothing(reference)
         options = node.definition isa Leaf ? normalize_dressing_options((;)) : node.definition.dressing_options
         workers = tracking_sample_workers(options, dressed_threads, tracking_threads)
-        fixed_eigensystem(reference.eigensystem, H; options, tracking_threads=workers)
+        fixed_eigensystem(reference.eigensystem, H; options, tracking_threads=workers, split_diagnostics)
     elseif node.definition isa Leaf
         energies, rotation = diagonalize(H)
-        leaf_eigensystem(only(node.owners), energies, rotation)
+        leaf = leaf_eigensystem(only(node.owners), energies, rotation)
+        split_diagnostics ? DressedStates(evaluation_phases(leaf.tracking), leaf.components) : leaf
     elseif frame.kind === :continuation
         fixed_eigensystem(only(frame.models).eigensystem, H;
-            options=node.definition.dressing_options,
+            options=node.definition.dressing_options, split_diagnostics,
             tracking_threads=tracking_sample_workers(node.definition.dressing_options, dressed_threads, tracking_threads))
     else
         composite_eigensystem(node.definition, frame.models, frame.indices,
-            frame.initial, H-frame.initial, H; dressed_threads, tracking_threads)
+            frame.initial, H-frame.initial, H; dressed_threads, tracking_threads, split_diagnostics)
     end
     resolved = resolved_stage(node, frame.tree, frame)
     return NumericalModel(resolved, H, eigensystem, Set(node.owners))
@@ -150,16 +166,17 @@ function symbolic_chain_nodes(node)
 end
 
 function symbolic_chain_records(chain, anchor, children, frame;
-    prepare_evaluators=true, dressed_threads=nothing, tracking_threads=missing)
+    prepare_evaluators=true, dressed_threads=nothing, tracking_threads=missing, split_diagnostics=false)
     final = first(chain)
     H = compile_hamiltonian(final.hamiltonian_terms, frame.products, final.parameters, Set{Num}(), frame.identity)
     eigensystem = if frame.kind === :leaf
         energies, rotation = diagonalize(H)
-        final.definition.dressing ? leaf_eigensystem(only(final.owners), energies, rotation) :
+        leaf = final.definition.dressing ? leaf_eigensystem(only(final.owners), energies, rotation) :
             untracked_eigensystem(energies, rotation, Tuple(final.owners))
+        split_diagnostics ? DressedStates(evaluation_phases(leaf.tracking), leaf.components) : leaf
     else
         composite_eigensystem(final.definition, frame.models, frame.indices,
-            frame.initial, H-frame.initial, H; dressed_threads, tracking_threads)
+            frame.initial, H-frame.initial, H; dressed_threads, tracking_threads, split_diagnostics)
     end
     # Intermediate symbolic records carry the terminal eigensystem only as
     # unused execution data; their actual formulas and matrices stay captured.
@@ -205,9 +222,9 @@ function branch_frame_changes(branch, node)
         !issubset(changed, projection_free(node.definition))
 end
 
-function evaluate_branch(branch, node; solve=true, dressed_threads=nothing, tracking_threads=missing)
+function evaluate_branch(branch, node; solve=true, dressed_threads=nothing, tracking_threads=missing, split_diagnostics=false)
     changed = Set{Num}(v for (v,value) in node.parameters if !isequal(value, branch.model.parameters[v]))
-    isempty(changed) && return branch.model, false
+    isempty(changed) && return (split_diagnostics ? cached_phases(branch.model) : branch.model), false
     same_frame = !branch_frame_changes(branch, node)
     if symbolic_continuation(node.definition) && !same_frame
         chain, anchor = symbolic_chain_nodes(node)
@@ -215,14 +232,15 @@ function evaluate_branch(branch, node; solve=true, dressed_threads=nothing, trac
         while symbolic_continuation(reference.node.definition)
             reference = only(reference.children)
         end
-        models = [first(evaluate_branch(child, target; dressed_threads, tracking_threads))
+        models = [first(evaluate_branch(child, target; dressed_threads, tracking_threads, split_diagnostics))
             for (child,target) in zip(reference.children,anchor.children)]
         frame = baked_frame(anchor, models)
         rebuilt = symbolic_chain_records(chain, anchor, reference.children, frame;
-            prepare_evaluators=false, dressed_threads, tracking_threads)
+            prepare_evaluators=false, dressed_threads, tracking_threads, split_diagnostics)
         return rebuilt.model, true
     end
-    results = [evaluate_branch(child, target; solve=!same_frame, dressed_threads, tracking_threads)
+    results = [evaluate_branch(child, target; solve=!same_frame, dressed_threads, tracking_threads,
+        split_diagnostics=split_diagnostics && !same_frame)
         for (child,target) in zip(branch.children,node.children)]
     models = NumericalModel[first(result) for result in results]
     frame = if node.definition isa Leaf
@@ -236,7 +254,7 @@ function evaluate_branch(branch, node; solve=true, dressed_threads=nothing, trac
         baked_frame(node, models)
     end
     model = assemble_baked_frame(node, frame; reference=same_frame ? branch.model : nothing, solve,
-        evaluator=same_frame ? branch.evaluator : nothing, dressed_threads, tracking_threads)
+        evaluator=same_frame ? branch.evaluator : nothing, dressed_threads, tracking_threads, split_diagnostics)
     return model, !same_frame
 end
 
@@ -248,6 +266,15 @@ Capture a recipe and construct its reference frames once. Subsequent
 Local retained projections keep their reference columns; downstream selections
 remain adaptive unless they also declare those identities free. Hamiltonians
 retain frequency units and complete ordered products are evaluated before projection.
+The same keywords apply when `recipe` is a `PreparedRecipe`.
+
+- `dressed_threads=nothing`: use each recipe's `dressing_options.thread_count`;
+  a positive `Int` overrides the number of dressing sample workers.
+- `tracking_threads=missing`: inherit that worker count; a positive `Int` sets
+  tracking workers independently. Set both counts to `1` for serial execution.
+
+Workers are capped by available Julia default-pool threads and the work available.
+These execution settings leave captured recipe options unchanged.
 """
 function bake(device::QuantumDevice, recipe::Union{Recipe,Symbol}; parameters=Dict(),
     dressed_threads=nothing, tracking_threads=missing)
@@ -270,6 +297,21 @@ end
 Evaluate one operating point using captured reference frames. Overrides must
 name finite real values for declared free inputs. Each call starts from the
 baked values and returns independent numerical storage.
+
+- `dressed_threads=nothing`: use captured recipe sample worker counts when a
+  changed operating point requires downstream dressing; a positive `Int` overrides them.
+- `tracking_threads=missing`: inherit the effective sample worker count; a positive
+  `Int` controls tracking workers independently. Set both to `1` for serial work.
+
+Workers are capped by available Julia default-pool threads and the work available.
+Captured reference frames remain reusable regardless of these execution settings.
+
+Tracked results retain cumulative label diagnostics. For each occupation `key`,
+`model.labeling.accuracy.phases(key)` separates `baking` and `evaluation`
+diagnostics. A phase is `nothing` when it contributed no diagnostic. Unchanged
+builds report baking history only. Fixed-frame matches preserve reference
+warnings, and adaptive stages combine selected child histories with their new
+tracking ramp. Each call evaluates independently from the captured defaults.
 """
 function build(baked::BakedRecipe; parameters=Dict(), dressed_threads=nothing, tracking_threads=missing)
     validate_dressed_threads(dressed_threads)
@@ -289,6 +331,6 @@ function build(baked::BakedRecipe; parameters=Dict(), dressed_threads=nothing, t
     end
     node = deepcopy(baked.branch.node)
     set_branch_values!(node, merge(Dict(baked.parameters), normalized))
-    model, _ = evaluate_branch(baked.branch, node; dressed_threads, tracking_threads)
+    model, _ = evaluate_branch(baked.branch, node; dressed_threads, tracking_threads, split_diagnostics=true)
     return deepcopy(model)
 end

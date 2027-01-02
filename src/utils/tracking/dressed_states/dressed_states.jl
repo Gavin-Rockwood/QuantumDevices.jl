@@ -4,7 +4,7 @@ include("overloads.jl")
 
 # Prepare product labels, generate independent ramp eigensystems, then track and
 # organize them in order. Model construction consumes the resulting eigensystem.
-function composite_eigensystem(recipe,models,selections,initial,interaction,reference;dressed_threads=nothing,tracking_threads=missing)
+function composite_eigensystem(recipe,models,selections,initial,interaction,reference;dressed_threads=nothing,tracking_threads=missing,split_diagnostics=false)
     if recipe_stage_operation(recipe,[model.recipe.definition for model in models]) === :projection
         return project_single_eigensystem(recipe,only(models),only(selections))
     end
@@ -21,7 +21,7 @@ function composite_eigensystem(recipe,models,selections,initial,interaction,refe
         energies, rotation = diagonalize(reference)
         return untracked_eigensystem(energies, rotation, components)
     end
-    preparation = prepare_product_dressing(models,selections,length.(selections))
+    preparation = prepare_product_dressing(models,selections,length.(selections); split_diagnostics)
     histories, energyhistory = dressing_sample_histories(preparation,initial,interaction,reference,options;dressed_threads)
     tracking = track_states(
         histories;
@@ -34,7 +34,13 @@ function composite_eigensystem(recipe,models,selections,initial,interaction,refe
         degeneracy_rtol = options.degeneracy_rtol,
         overlap_threshold = options.overlap_threshold,
     )
-    organized = energy_ordered_tracking(inherited_diagnostics(tracking, preparation.inherited))
+    cumulative = inherited_diagnostics(tracking, preparation.inherited)
+    if split_diagnostics
+        rows = [(; baking=phase.baking, evaluation=merge_phase(phase.evaluation, diagnostic))
+            for (phase, diagnostic) in zip(preparation.phases, getfield(tracking, :_diagnostics))]
+        cumulative = with_phases(cumulative, rows)
+    end
+    organized = energy_ordered_tracking(cumulative)
     return DressedStates(organized, preparation.components)
 end
 
@@ -93,9 +99,10 @@ function eigensystem_kets(rotation, count)
 end
 
 # Last tensor factor varies fastest, matching QuantumToolbox.tensor/basis.
-function product_tracking_keys(models, selections)
+function product_tracking_keys(models, selections; split_diagnostics=false)
     keys = [()]
     diagnostics = [LabelDiagnostic(1.0, 0.0, false, false)]
+    phases = split_diagnostics ? DiagnosticPhases[(; baking=nothing, evaluation=nothing)] : nothing
     components = Tuple(component for model in models for component in model.eigensystem.components)
     for (model, selected) in zip(models, selections)
         tracking = model.eigensystem.tracking
@@ -106,30 +113,33 @@ function product_tracking_keys(models, selections)
         )
         nextkeys = typeof((first(keys)..., first(tracking.keys)...))[]
         nextdiagnostics = LabelDiagnostic[]
-        for (key, diagnostic) in zip(keys, diagnostics), column in selected
+        nextphases = split_diagnostics ? DiagnosticPhases[] : nothing
+        childphases = split_diagnostics ? diagnostic_phases(tracking) : nothing
+        for (row, (key, diagnostic)) in enumerate(zip(keys, diagnostics)), column in selected
             childkey = tracking.keys[column]
             childdiagnostic = tracking.diagnostics[column]
             push!(nextkeys, (key..., childkey...))
-            push!(
-                nextdiagnostics,
-                LabelDiagnostic(
-                    min(diagnostic.minimum_overlap, childdiagnostic.minimum_overlap),
-                    diagnostic.cumulative_log_overlap + childdiagnostic.cumulative_log_overlap,
-                    diagnostic.low_overlap || childdiagnostic.low_overlap,
-                    diagnostic.degenerate || childdiagnostic.degenerate,
-                ),
-            )
+            push!(nextdiagnostics, merge_label_diagnostic(diagnostic, childdiagnostic))
+            if split_diagnostics
+                childphase = childphases[column]
+                push!(nextphases, (;
+                    baking=merge_phase(phases[row].baking, childphase.baking),
+                    evaluation=merge_phase(phases[row].evaluation, childphase.evaluation)))
+            end
         end
         keys = nextkeys
         diagnostics = nextdiagnostics
+        phases = nextphases
     end
-    return keys, diagnostics, components
+    return split_diagnostics ? (keys, diagnostics, components, phases) : (keys, diagnostics, components)
 end
 
 # Product kets preserve physical occupations even when the initial Hamiltonian
 # is degenerate; do not replace them with a newly diagonalized initial basis.
-function prepare_product_dressing(models, selections, dimensions)
-    keys, inherited, components = product_tracking_keys(models, selections)
+function prepare_product_dressing(models, selections, dimensions; split_diagnostics=false)
+    product = product_tracking_keys(models, selections; split_diagnostics)
+    keys, inherited, components = product[1:3]
+    phases = split_diagnostics ? product[4] : nothing
     initialenergies = Float64[0.0]
     partial = []
     for (index, dimension) in enumerate(dimensions)
@@ -144,7 +154,7 @@ function prepare_product_dressing(models, selections, dimensions)
         initialenergies =
             [a + b for a in initialenergies for b in models[index].spectrum[selections[index]]]
     end
-    return (; keys, inherited, components, states = partial, energies = initialenergies)
+    return (; keys, inherited, components, phases, states = partial, energies = initialenergies)
 end
 
 # Each task owns a contiguous, balanced batch. Spawn explicitly in the default
@@ -193,15 +203,58 @@ function dressing_sample_histories(preparation,initial,interaction,reference,opt
     return histories, energyhistory
 end
 
+const DiagnosticPhases = NamedTuple{
+    (:baking, :evaluation),
+    Tuple{Union{Nothing,LabelDiagnostic},Union{Nothing,LabelDiagnostic}},
+}
+
+function merge_label_diagnostic(a::LabelDiagnostic, b::LabelDiagnostic)
+    return LabelDiagnostic(
+        min(a.minimum_overlap, b.minimum_overlap),
+        a.cumulative_log_overlap + b.cumulative_log_overlap,
+        a.low_overlap || b.low_overlap,
+        a.degenerate || b.degenerate,
+    )
+end
+
+merge_phase(a::Nothing, b) = b
+merge_phase(a::LabelDiagnostic, b::Nothing) = a
+merge_phase(a::LabelDiagnostic, b::LabelDiagnostic) = merge_label_diagnostic(a, b)
+
+# Cached history belongs to baking unless an evaluated upstream stage already
+# separated it. Keep rows in key order until the normal energy sort.
+function diagnostic_phases(result::TrackingResult)
+    accuracy = getfield(result, :_accuracy)
+    hasproperty(accuracy, :phases) && return accuracy.phases
+    return DiagnosticPhases[(; baking=d, evaluation=nothing) for d in getfield(result, :_diagnostics)]
+end
+
+function with_phases(result::TrackingResult, rows)
+    result.tracked || return result
+    length(result.saved_steps) == 1 || throw(ArgumentError("phase diagnostics require one saved sample"))
+    length(rows) == length(result.keys) || throw(DimensionMismatch("phase diagnostics must match tracked keys"))
+    accuracy = merge(getfield(result, :_accuracy), (; phases=convert(Vector{DiagnosticPhases}, rows)))
+    return TrackingResult(result.keys, result.saved_steps, result.total_steps,
+        getfield(result, :_states), getfield(result, :_other), getfield(result, :_indices),
+        accuracy, getfield(result, :_diagnostics))
+end
+
+function evaluation_phases(result::TrackingResult)
+    result.tracked || return result
+    rows = DiagnosticPhases[(; baking=nothing, evaluation=d) for d in getfield(result, :_diagnostics)]
+    return with_phases(result, rows)
+end
+
+function inherit_reference_diagnostics(result::TrackingResult, reference::TrackingResult)
+    result.tracked && reference.tracked || throw(ArgumentError("reference diagnostics require tracked results"))
+    isequal(result.keys, reference.keys) || throw(ArgumentError("reference tracking keys must have identical order"))
+    return inherited_diagnostics(result, getfield(reference, :_diagnostics))
+end
+
 function inherited_diagnostics(result, inherited)
-    diagnostics = [
-        LabelDiagnostic(
-            min(upstream.minimum_overlap, localdiagnostic.minimum_overlap),
-            upstream.cumulative_log_overlap + localdiagnostic.cumulative_log_overlap,
-            upstream.low_overlap || localdiagnostic.low_overlap,
-            upstream.degenerate || localdiagnostic.degenerate,
-        ) for (upstream, localdiagnostic) in zip(inherited, getfield(result, :_diagnostics))
-    ]
+    length(inherited) == length(result.keys) || throw(DimensionMismatch("inherited diagnostics must match tracked keys"))
+    diagnostics = [merge_label_diagnostic(upstream, diagnostic)
+        for (upstream, diagnostic) in zip(inherited, getfield(result, :_diagnostics))]
     accuracy = merge(
         getfield(result, :_accuracy),
         (

@@ -47,6 +47,103 @@
         free=(Symbolics.variable(:unrelated_input),)))
 end
 
+@testset "adaptive baked joins carry selected child phases" begin
+    device = QuantumDevice(:adaptive_label_history)
+    a = add_component!(device, make_qubit(:a; frequency=4.))
+    b = add_component!(device, make_qubit(:b; frequency=5.))
+    c = add_component!(device, make_qubit(:c; frequency=7.))
+    frequency = a.variables["ν"]
+    left = Recipe(device, [a]; states=Dict(a=>0:1), free=(frequency,))
+    right = Recipe(device, [b]; states=Dict(b=>0:1))
+    pair = Recipe(device, [a,b]; inputs=(left=left,right=right),
+        interactions=[Interaction(:ab, .2a.operators["x"]*b.operators["x"])],
+        dressing_options=(nsteps=2, overlap_threshold=.99))
+    reduced = Recipe(pair; states=[(0,0),(1,0),(0,1)])
+    spectator = Recipe(device, [c]; states=Dict(c=>0:1))
+    combined = Recipe((pair=reduced, spectator=spectator);
+        interactions=[Interaction(:ac, .03a.operators["z"]*c.operators["x"])],
+        dressing_options=(nsteps=2, overlap_threshold=.99))
+    baked = bake(device, combined)
+    parameters = Dict(frequency=>4.00001)
+    child = build(bake(device, reduced); parameters)
+    model = build(baked; parameters)
+    @test size(model.H) == (6,6)
+    @test Set(model.labeling.keys) == Set((key...,level) for key in child.labeling.keys for level in 0:1)
+    for key in model.labeling.keys
+        phases = model.labeling.accuracy.phases(key)
+        diagnostic = model.labeling.diagnostics(key)
+        child_phases = child.labeling.accuracy.phases(key[1:2])
+        @test phases.baking == child_phases.baking
+        @test !isnothing(phases.evaluation)
+        @test diagnostic.minimum_overlap == min(phases.baking.minimum_overlap, phases.evaluation.minimum_overlap)
+        @test diagnostic.cumulative_log_overlap ≈ phases.baking.cumulative_log_overlap + phases.evaluation.cumulative_log_overlap
+        @test diagnostic.low_overlap == (phases.baking.low_overlap || phases.evaluation.low_overlap)
+        @test diagnostic.degenerate == (phases.baking.degenerate || phases.evaluation.degenerate)
+    end
+    @test !hasproperty(baked.branch.model.labeling.accuracy, :phases)
+    @test all(isnothing(build(baked).labeling.accuracy.phases(key).evaluation) for key in model.labeling.keys)
+end
+
+@testset "baked label warnings preserve their history" begin
+    device = QuantumDevice(:baked_label_history)
+    a = add_component!(device, make_qubit(:a; frequency=4.))
+    b = add_component!(device, make_qubit(:b; frequency=5.))
+    add_interaction!(device, Interaction(:link, .2a.operators["x"]*b.operators["x"]))
+    frequency = a.variables["ν"]
+    raw = @model_recipe (a, b) begin
+        left = retain(a, 0:1; free=(a.ν,))
+        right = retain(b, 0:1)
+        coupled = combine(left, right; interactions=:auto,
+            dressing_options=(nsteps=2, overlap_threshold=.99))
+        return retain(coupled, 0:1, 0:1)
+    end
+    prepared = raw(a, b)
+    baked = bake(device, prepared; dressed_threads=1, tracking_threads=1)
+    reference = build(baked)
+    parameters = Dict(frequency=>4.00001)
+    shifted = build(baked; parameters, dressed_threads=1, tracking_threads=1)
+    threaded = build(baked; parameters, dressed_threads=2, tracking_threads=2)
+    fresh = build(device, prepared; parameters, dressed_threads=1, tracking_threads=1)
+    @test count(d->d.ambiguous, reference.labeling.diagnostics) == 2
+    @test count(d->d.ambiguous, shifted.labeling.diagnostics) == 2
+    @test shifted.H ≈ fresh.H
+    @test shifted.spectrum ≈ fresh.spectrum
+    @test threaded.H ≈ shifted.H
+    @test threaded.labeling.keys == shifted.labeling.keys
+    @test shifted.labeling.keys == reference.labeling.keys
+    @test !hasproperty(fresh.labeling.accuracy, :phases)
+    for key in shifted.labeling.keys
+        old = reference.labeling.diagnostics(key)
+        actual = shifted.labeling.diagnostics(key)
+        phases = shifted.labeling.accuracy.phases(key)
+        @test phases.baking == old
+        @test !isnothing(phases.evaluation)
+        @test !phases.evaluation.ambiguous
+        @test actual.minimum_overlap == min(old.minimum_overlap, phases.evaluation.minimum_overlap)
+        @test actual.cumulative_log_overlap ≈ old.cumulative_log_overlap + phases.evaluation.cumulative_log_overlap
+        @test actual.low_overlap == old.low_overlap
+        @test actual.degenerate == old.degenerate
+        @test shifted.labeling.accuracy.minimum_overlaps(key) == actual.minimum_overlap
+        @test shifted.labeling.accuracy.ambiguous(key) == actual.ambiguous
+        @test threaded.labeling.diagnostics(key).minimum_overlap ≈ actual.minimum_overlap
+        @test threaded.labeling.accuracy.phases(key) == phases
+        @test reference.labeling.accuracy.phases(key).baking == old
+        @test isnothing(reference.labeling.accuracy.phases(key).evaluation)
+        # Phase annotations and their defensive public copies never alter the cache.
+        @test baked.branch.model.labeling.diagnostics(key) == old
+    end
+    @test !hasproperty(baked.branch.model.labeling.accuracy, :phases)
+    again = build(baked)
+    @test collect(again.labeling.diagnostics) == collect(reference.labeling.diagnostics)
+    @test all(isnothing(again.labeling.accuracy.phases(key).evaluation) for key in again.labeling.keys)
+    @test collect(build(baked; parameters).labeling.accuracy.phases) == collect(shifted.labeling.accuracy.phases)
+
+    captured = QuantumDevices._gate_reference(shifted)
+    @test collect(captured.tracking.accuracy.phases) == collect(shifted.labeling.accuracy.phases)
+    @test getfield(captured.tracking, :_accuracy).phases !== getfield(shifted.labeling, :_accuracy).phases
+    @test all(abs2(dot(shifted.states(key).data, threaded.states(key).data)) ≈ 1 for key in shifted.labeling.keys)
+end
+
 using SymbolicQuantumTheory: @procedure
 
 @procedure baked_stage_substitution(mode) begin
@@ -118,4 +215,56 @@ end
     @test calls[] == reference_calls
     @test first.parameters[parameter] == .4
     @test all(last(input).parameters[parameter] == .4 for input in first.recipe.inputs)
+end
+
+@testset "prepared and baked execution thread controls" begin
+    device = QuantumDevice(:prepared_baked_threads)
+    q = add_component!(device,make_qubit(:q;frequency=4.))
+    r = add_component!(device,make_qubit(:r;frequency=5.))
+    interaction = Interaction(:threaded_link,.07op(:q,:x)*op(:r,:x))
+    options = (thread_count=2,nsteps=3)
+    factory = @model_recipe (q,r) begin
+        @free q.ν
+        left,right = retain((q,r),0:1,0:1;dressing_options=options)
+        return combine(left,right;interactions=[interaction],dressing_options=options)
+    end
+    prepared = factory(q,r)
+    parameters = Dict(q.variables["ν"]=>4.2)
+    serial = bake(device,prepared;dressed_threads=1,tracking_threads=1)
+    threaded = bake(device,prepared;dressed_threads=2,tracking_threads=2)
+    @test threaded.branch.model.H ≈ serial.branch.model.H
+    @test threaded.branch.model.spectrum ≈ serial.branch.model.spectrum
+    @test threaded.branch.node.definition.dressing_options == serial.branch.node.definition.dressing_options
+    @test serial.branch.node.definition.dressing_options.thread_count == 2
+
+    reference = build(serial;parameters,dressed_threads=1,tracking_threads=1)
+    candidates = (
+        build(threaded;parameters,dressed_threads=2,tracking_threads=2),
+        build(device,prepared;parameters,dressed_threads=1,tracking_threads=1),
+        build(device,prepared;parameters,dressed_threads=2,tracking_threads=2),
+        build(device,prepared,parameters;dressed_threads=2,tracking_threads=1),
+        build(device,prepared;parameters,dressed_threads=2),
+    )
+    for model in candidates
+        @test model.H ≈ reference.H
+        @test model.spectrum ≈ reference.spectrum
+        @test model.eigensystem.keys == reference.eigensystem.keys
+        for key in reference.eigensystem.keys
+            actual,expected = model.states(key),reference.states(key)
+            @test actual*actual' ≈ expected*expected'
+        end
+        @test model.recipe.definition.dressing_options.thread_count == 2
+    end
+
+    # Public wrappers must forward controls to the existing validation boundary.
+    for execute in (
+        (;kwargs...) -> bake(device,prepared;kwargs...),
+        (;kwargs...) -> build(device,prepared;kwargs...),
+        (;kwargs...) -> build(device,prepared,Dict();kwargs...),
+        (;kwargs...) -> build(serial;kwargs...),
+    )
+        @test_throws ArgumentError execute(;dressed_threads=0)
+        @test_throws ArgumentError execute(;tracking_threads=0)
+        @test_throws ArgumentError execute(;tracking_threads=nothing)
+    end
 end

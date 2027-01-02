@@ -55,8 +55,30 @@ interaction-ramp occupation-tuple lookup, for example `model.energies(1, 0)`;
 see [state labeling](docs/src/user_guide/state_labeling.md) for accessors and diagnostics.
 
 Pass an SQT procedure directly to `Recipe(device, [q1], procedure)`.
-For a reusable sequence, [define a recipe with `@recipe`](docs/src/user_guide/recipes.md#mix-symbolic-and-numerical-steps)
-and order the `symbolic`, `retain` and `combine` steps explicitly.
+For a reusable sequence, [define a recipe with `@model_recipe`](docs/src/user_guide/recipes_with_macros.md)
+and order the `symbolic`, `retain` and `combine` stages explicitly. Continuing
+with the same device:
+
+```julia
+@model_recipe pair(q1, q2) begin
+    system = combine(q1, q2; interactions=:auto)
+    return retain(system, 0:1, 0:1)
+end
+
+@assert pair isa RawRecipe
+@assert pair isa Recipe
+@assert pair.inputs == (:q1, :q2)
+prepared = pair(q1, q2)              # PreparedRecipe: bind physical components
+@assert prepared.recipe === pair
+baked = bake(device, prepared)      # BakedRecipe: capture projection frames
+model = build(baked)               # NumericalModel
+```
+
+The reusable definition records role names; `prepared.inputs` records their bound
+components and `prepared.arguments` records keyword values. Use `@free` before
+an affected `retain` to keep its projection fixed across parameter changes.
+Device-first calls such as `pair(device, q1, q2)` return a concrete recipe;
+the ordered `@step` syntax also supports this calling convention.
 `derive(device, recipe)` inspects formulas without generating matrices.
 `build(device, recipe)` returns a numerical model whose resolved recipe
 stores the symbolic Hamiltonian and its operator assignments.

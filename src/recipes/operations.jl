@@ -16,6 +16,67 @@ capture_declaration_value(value::Pair) = capture_declaration_value(first(value))
 capture_declaration_value(value) = freeze_recipe_value(value)
 
 const RECIPE_OPERATION_NAMES = (:retain,:combine,:symbolic,:numerical)
+
+# The directive log is local to one factory invocation. Retains capture its prefix.
+recipe_free_context() = Pair{Num,Union{Nothing,Number}}[]
+
+function recipe_free!(context, references...)
+    isempty(references) && throw(ArgumentError("@free requires at least one atomic parameter"))
+    for reference in references
+        variable = reference isa Pair ? first(reference) : reference
+        value = reference isa Pair ? last(reference) : nothing
+        is_parameter(variable) || throw(ArgumentError("@free requires atomic symbolic parameters"))
+        !(reference isa Pair) || physical_value(value) || throw(ArgumentError("@free reference values must be finite concrete real numbers"))
+        any(pair -> isequal(first(pair),variable),context) && throw(ArgumentError("duplicate or conflicting @free declaration for $variable"))
+        push!(context,variable=>value)
+    end
+    return nothing
+end
+
+function finish_free_declarations(value, context)
+    (isnothing(context) || isempty(context)) && return value
+    return RecipeDeclaration(:free,(value,),(;directives=Tuple(context)),:free,gensym(:free))
+end
+
+function declaration_has_free_projection(recipe, variable)
+    recipe isa Leaf && return false
+    recipe isa CompositeRecipe && any(other -> isequal(variable,other),recipe.free) && return true
+    return any(input -> declaration_has_free_projection(input.recipe,variable),recipe.inputs)
+end
+
+capture_free_subrecipe(value, context) = value
+capture_free_subrecipe(values::Tuple, context) = map(value -> capture_free_subrecipe(value,context),values)
+function capture_free_subrecipe(value::PreparedRecipe, context)
+    return RecipeDeclaration(:nested,(value.definition,),(;directives=Tuple(context)),:nested,gensym(:nested))
+end
+
+function recipe_operation!(declarations, context::AbstractVector, operation, sources...; kwargs...)
+    sources = map(source -> capture_free_subrecipe(source,context),sources)
+    if operation === :retain
+        return recipe_operation!(declarations,operation,sources...;kwargs...,_free_directives=Tuple(context))
+    end
+    return recipe_operation!(declarations,operation,sources...;kwargs...)
+end
+
+function declaration_projection_options(options, upstream, device, directives, inherited)
+    active = (get(options,:_free_directives,())...,inherited...)
+    kwargs = Base.structdiff(options,(;selection=nothing,_free_directives=nothing))
+    isempty(active) && isempty(directives) && return kwargs
+    known = recipe_input_variables(upstream,device.components)
+    applicable = filter(pair -> first(pair) in known,active)
+    for (variable,_) in directives
+        variable in known && !any(pair -> isequal(first(pair),variable),active) &&
+            throw(ArgumentError("@free $variable must be declared before an affected retain"))
+    end
+    isempty(applicable) && return kwargs
+    explicit_free,explicit_at = get(kwargs,:free,()),get(kwargs,:at,())
+    any(pair -> any(variable -> isequal(first(pair),variable),explicit_free),applicable) &&
+        throw(ArgumentError("duplicate or conflicting @free and retain free option"))
+    declared_at = Tuple(variable=>value for (variable,value) in applicable if !isnothing(value))
+    any(pair -> any(other -> isequal(first(pair),first(other)),explicit_at),declared_at) &&
+        throw(ArgumentError("duplicate or conflicting @free and retain at reference"))
+    return merge(kwargs,(;free=(Tuple(explicit_free)...,first.(applicable)...),at=(Tuple(explicit_at)...,declared_at...)))
+end
 recipe_declaration_source(source::PreparedRecipe) = source.definition
 recipe_declaration_source(source) = source
 
@@ -93,7 +154,7 @@ function recipe_operation!(declarations, operation, sources...; kwargs...)
     return declaration
 end
 
-function materialize_declaration(device, source, dimensions)
+function materialize_declaration(device, source, dimensions, directives=(), inherited=())
     source = recipe_declaration_source(source)
     source isa Recipe && return source
     if source isa Union{Component,Symbol}
@@ -103,22 +164,39 @@ function materialize_declaration(device, source, dimensions)
     end
     source isa RecipeDeclaration || throw(ArgumentError("unsupported recipe declaration $(typeof(source))"))
     operation,options = source.operation,source.options
-    if operation === :numerical
+    if operation === :nested
+        return materialize_declaration(device,only(source.sources),dimensions,directives,
+            (inherited...,options.directives...))
+    elseif operation === :free
+        captured = (directives...,options.directives...)
+        result = materialize_declaration(device,only(source.sources),dimensions,captured,inherited)
+        known = recipe_input_variables(result,device.components)
+        all(pair -> first(pair) in known,options.directives) || throw(ArgumentError("@free contains unknown recipe parameters"))
+        all(pair -> declaration_has_free_projection(result,first(pair)),options.directives) ||
+            throw(ArgumentError("@free must affect at least one subsequent retain"))
+        return result
+    elseif operation === :numerical
         local_dimensions = copy(dimensions)
         if !isnothing(options.dimensions)
             merge!(local_dimensions,Dict(zip(declaration_owners(only(source.sources)),options.dimensions)))
         end
-        upstream = materialize_declaration(device,only(source.sources),local_dimensions)
+        upstream = materialize_declaration(device,only(source.sources),local_dimensions,directives,inherited)
         return upstream
     elseif operation === :retain
         original = only(source.sources)
-        kwargs = Base.structdiff(options,(;selection=nothing))
+        active = (get(options,:_free_directives,())...,inherited...)
+        upstream = if original isa Union{Component,Symbol} && isempty(active) && isempty(directives)
+            nothing
+        else
+            materialize_declaration(device,original,dimensions,directives,inherited)
+        end
+        kwargs = declaration_projection_options(options,upstream,device,directives,inherited)
         if original isa Union{Component,Symbol}
             owner = component_name(device,original)
             initial_dims = haskey(dimensions,owner) ? Dict(owner=>dimensions[owner]) : Dict{Symbol,Int}()
             return Recipe(device,[original];states=Dict(owner=>options.selection),initial_dims,kwargs...)
         end
-        return Recipe(device,materialize_declaration(device,original,dimensions);states=options.selection,kwargs...)
+        return Recipe(device,upstream;states=options.selection,kwargs...)
     elseif operation === :symbolic
         original = only(source.sources)
         kwargs = Base.structdiff(options,(;procedure=nothing))
@@ -127,7 +205,7 @@ function materialize_declaration(device, source, dimensions)
             initial_dims = haskey(dimensions,owner) ? Dict(owner=>dimensions[owner]) : Dict{Symbol,Int}()
             return Recipe(device,[original];procedure=options.procedure,initial_dims,kwargs...)
         end
-        return Recipe(device,materialize_declaration(device,original,dimensions);procedure=options.procedure,kwargs...)
+        return Recipe(device,materialize_declaration(device,original,dimensions,directives,inherited);procedure=options.procedure,kwargs...)
     end
     aliases = Symbol[]
     children = Recipe[]
@@ -135,7 +213,7 @@ function materialize_declaration(device, source, dimensions)
         alias = input isa RecipeDeclaration ? input.alias : input isa Component ? input.name : Symbol(:input,index)
         alias in aliases && (alias = Symbol(alias,:_,index))
         push!(aliases,alias)
-        push!(children,materialize_declaration(device,input,dimensions))
+        push!(children,materialize_declaration(device,input,dimensions,directives,inherited))
     end
     return Recipe(device,NamedTuple{Tuple(aliases)}(Tuple(children));options...)
 end

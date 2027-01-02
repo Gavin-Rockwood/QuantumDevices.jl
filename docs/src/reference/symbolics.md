@@ -10,7 +10,7 @@ operator matrices can be complex.
 ## Symbolic procedures and recipes
 
 Import `SymbolicQuantumTheory as SQT` and use `SQT.@procedure` to define
-the algebraic steps. QuantumDevices exports `@recipe` for ordering those
+the algebraic steps. QuantumDevices exports `@model_recipe` for ordering those
 steps with numerical selection and composition.
 
 | Call | Result |

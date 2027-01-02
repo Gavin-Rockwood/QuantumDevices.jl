@@ -10,7 +10,8 @@ Hamiltonian. A direct unselected single-component symbolic build keeps the raw
 component basis, including a transmon's charge basis. Numerical selections and
 combinations still solve the upstream models needed to define their bases; pure
 reductions inherit their selected eigensystems. Explicit parameters override all
-recipe values.
+recipe values. These execution keywords also apply to `PreparedRecipe` inputs,
+including `build(device, prepared, parameters; ...)`.
 `tracking_threads=missing` inherits each node’s effective dressed worker count;
 an explicit positive Int overrides tracking independently.
 `dressed_threads` overrides the sample worker count for every dressed node in

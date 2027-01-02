@@ -185,7 +185,7 @@ The following macro defines an ordinary Julia function returning the
 same recipe declaration.
 
 ~~~julia
-@recipe low_levels(q) begin
+@model_recipe low_levels(q) begin
     @step symbolic approximation
     @step retain 0:2
 end

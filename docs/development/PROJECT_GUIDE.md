@@ -60,7 +60,7 @@ entry points. Internal helpers do not need exports or a new abstraction layer.
 2. `Recipe` captures a model construction definition, including selected inputs,
    retained states, interactions and overrides. It can combine or reduce upstream
    definitions without generating numerical matrices. [Ordered recipe
-   steps](RECIPE_IMPLEMENTATION_PLAN.md) use `@recipe` to generate the same
+   steps](RECIPE_IMPLEMENTATION_PLAN.md) use `@model_recipe` to generate the same
    constructor calls.
 3. `build(device, recipe; parameters=...)` resolves a captured definition and
    operating point, generates operators, assembles Hamiltonians and produces a

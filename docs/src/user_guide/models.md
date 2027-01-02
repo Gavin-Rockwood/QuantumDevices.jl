@@ -4,8 +4,10 @@ Build a coupled Hamiltonian with a chosen retained-state count.
 Start with [model recipes](recipes.md); this example produces a
 four-dimensional qubit–resonator model.
 
-You can also declare reusable construction steps with
-[Recipes with Macros](recipes_with_macros.md), then use the same `build` interface.
+You can also declare a reusable `RawRecipe` with
+[Recipes with Macros](recipes_with_macros.md). Bind components to get a
+`PreparedRecipe`, call `bake(device, prepared)` to capture projection frames, then
+use `build(baked)` to produce the numerical model.
 
 ## Build a qubit–resonator model
 

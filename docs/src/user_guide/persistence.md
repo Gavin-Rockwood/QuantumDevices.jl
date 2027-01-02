@@ -312,7 +312,7 @@ basis suggests. Older model records restore the assignments they contain.
 An upstream record that saved only its definition and parameters has no
 matrices to restore. Rebuild from the recipe to obtain those assignments.
 
-Recipes created with `@recipe` save the resulting declaration tree.
+Recipes created with `@model_recipe` save the resulting declaration tree.
 You can load the tree and replay its steps in another Julia session
 without defining the factory again. If a restored gate refers to a
 registered model by name, pass the restored device when reusing its

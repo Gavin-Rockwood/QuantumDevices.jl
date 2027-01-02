@@ -36,7 +36,7 @@ module QuantumDevices
     export add_control_map!, replace_control_map!, flux_map_from_frequency, control_map_diagnostics
 
     include("recipes/recipes.jl")
-    export Recipe, PreparedRecipe, materialize_recipe, BakedRecipe, bake, @recipe, Leaf, Combine, Input, ResolvedRecipe, draft
+    export Recipe, RawRecipe, PreparedRecipe, materialize_recipe, BakedRecipe, bake, @model_recipe, Leaf, Combine, Input, ResolvedRecipe, draft
     export component_algebra, derive, replay_derivation
 
     include("device/device.jl")

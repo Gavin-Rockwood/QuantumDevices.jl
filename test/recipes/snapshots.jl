@@ -204,7 +204,7 @@ end
 end
 
 @testset "prepared gate captures physical roles" begin
-    @recipe prepared_gate_projection(q) begin
+    @model_recipe prepared_gate_projection(q) begin
         return retain(q, 0:1)
     end
     device = QuantumDevice(:prepared_gate_roles)

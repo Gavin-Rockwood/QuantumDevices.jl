@@ -4,13 +4,13 @@
 
 Give a physicist one way to specify the order of approximation, truncation
 and composition. An SQT `@procedure` defines a calculation on a symbolic
-Hamiltonian. A QuantumDevices `@recipe` defines a Julia function that
+Hamiltonian. A QuantumDevices `@model_recipe` defines a Julia function that
 constructs a tree of ordinary recipes. Each resolved stage keeps its physical
 Hamiltonian, parameter values, operator assignments, complete products and
 input records. A symbolic stage also keeps its derivation.
 
 ~~~julia
-@recipe low_levels(q) begin
+@model_recipe low_levels(q) begin
     @step symbolic approximation
     @step retain 0:2
 end
@@ -43,7 +43,7 @@ checks both orders with the same final formula.
 ### 1. Lower the notation to constructors
 
 Include [macro.jl](../../src/recipes/macro.jl) from `src/recipes/recipes.jl`
-after construction and export `@recipe` from `src/QuantumDevices.jl`.
+after construction and export `@model_recipe` from `src/QuantumDevices.jl`.
 Only the outer macro is public. A named header defines
 `low_levels(device, q)`. An anonymous header `(q,)` yields the equivalent
 callable. Local expressions execute once per invocation. The device and
@@ -61,7 +61,7 @@ Capture the result in the existing definition format.
 
 | Function in `src/recipes/macro.jl` | Caller, result and validation |
 | --- | --- |
-| `@recipe(header, body)` | The Julia parser supplies syntax. Return a named function definition or anonymous function. Qualify package operations and generate private temporaries. Never evaluate a caller expression during expansion. |
+| `@model_recipe(header, body)` | The Julia parser supplies syntax. Return a named function definition or anonymous function. Qualify package operations and generate private temporaries. Never evaluate a caller expression during expansion. |
 | `recipe_factory_signature(header)` | The macro obtains the optional name and ordered component symbols. Reject empty lists, nonidentifiers, duplicate names and the reserved device argument. |
 | `recipe_factory_body(body, device, components)` | Build a block of constructor calls that returns the last recipe. Preserve source lines. Require at least one step. |
 | `recipe_assignment(entry)` | Recognize local bindings and tuple destructuring. Validate targets before including the expression in the generated function. |

@@ -2,7 +2,7 @@
 
 **Implementation status and remaining design.** This extends the
 [ordered recipe plan](RECIPE_IMPLEMENTATION_PLAN.md). The implemented subset now
-includes function-style `@recipe` declarations with named branches, explicit
+includes function-style `@model_recipe` declarations with named branches, explicit
 returns, local and joint selections, `PreparedRecipe` materialization, projection
 `free`/`at` metadata and in-memory `BakedRecipe` evaluation with captured reference
 frames and reusable SQT numerical coefficient evaluators. Existing component
@@ -66,12 +66,12 @@ SQT.@procedure expand_mode(m) begin
     @step expand
 end
 
-@recipe reusable(q) begin
+@model_recipe reusable(q) begin
     @step symbolic expand_mode
     @step retain 0:2
 end
 
-@recipe inline_mode(q) begin
+@model_recipe inline_mode(q) begin
     @step symbolic (SQT.@procedure (m,) begin
         @step expand
     end)
@@ -125,7 +125,7 @@ string-keyed component access to avoid collisions with component fields.
     end
 end
 
-@recipe pair(q, c; bias=0.25) begin
+@model_recipe pair(q, c; bias=0.25) begin
     flux = c.variables["flux"]
     left = retain(q, 0:3)
     center = retain(c, 0:5; parameters=Dict(flux=>bias), free=(flux,))
@@ -157,7 +157,7 @@ syntax is proposed. The [current macro guide](../src/user_guide/recipes_with_mac
 describes the interface available today.
 
 ```julia
-@recipe processor(q1, c, q2) begin
+@model_recipe processor(q1, c, q2) begin
     left = retain(q1, 0:2)
     center = retain(c, 0:3)
     right = retain(q2, 0:2)
@@ -182,7 +182,7 @@ factory with local constructors. This example assumes registered components
 and couplings. It is the numerical regression fixture for the short form.
 
 ```julia
-@recipe processor_current(q1, c, q2) begin
+@model_recipe processor_current(q1, c, q2) begin
     left = Recipe(device, [q1]; states=Dict(q1=>0:2))
     center = Recipe(device, [c]; states=Dict(c=>0:3))
     right = Recipe(device, [q2]; states=Dict(q2=>0:2))
@@ -203,7 +203,7 @@ arguments to each call enter it. Here `right` first enters at the second
 combine. No extra block, input list or separate factory is needed.
 
 ```julia
-@recipe staged_processor(q1, c, q2) begin
+@model_recipe staged_processor(q1, c, q2) begin
     flux = c.variables["flux"]
     left = retain(q1, 0:2)
     center = retain(c, 0:3; free=(flux,))
@@ -494,12 +494,12 @@ a mapped interaction and a future SQT-storable SW procedure. The names stand for
 data. Each branch must carry its own owner through the substitutions.
 
 ```julia
-@recipe oscillator(q) begin
+@model_recipe oscillator(q) begin
     mode = symbolic(q, to_boson; mode=:representation, representations=boson_map(q))
     return symbolic(mode, expand_cosine)
 end
 
-@recipe dispersive_pair(q1, q2) begin
+@model_recipe dispersive_pair(q1, q2) begin
     left = oscillator(q1)
     right = oscillator(q2)
     pair = combine(left, right; interactions=[link])

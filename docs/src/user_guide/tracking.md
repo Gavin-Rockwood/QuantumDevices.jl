@@ -56,6 +56,46 @@ These are sampling-dependent continuity diagnostics, not probabilities that a
 label is correct or fidelities to a fixed state. Refine the path near small gaps;
 individual labels inside degenerate subspaces remain nonunique.
 
+### Fresh and baked model diagnostics
+
+A regular fresh build without explicit `at` references tracks product-state
+labels along each new interaction ramp at the requested bias. When parameters
+change in a baked model and a stage keeps its captured frame, that stage instead
+matches its already dressed reference states to target eigenstates in one
+transition. Adaptive downstream stages may dress again or inherit diagnostics.
+These paths need not produce the same ambiguity counts, even for similar spectra.
+
+A changed fixed-frame solve preserves the diagnostic history that established
+its reference labels. It merges path minima, adds log overlaps and carries
+low-overlap and degeneracy warnings forward per occupation. Earlier warnings
+keep the threshold used at their stage. An unchanged build at baked defaults
+reuses the stored history.
+
+For each occupation `key`, `model.labeling.diagnostics(key)` provides
+`minimum_overlap`, `low_overlap`, `degenerate`, and `ambiguous`. The minimum is
+of matched squared overlaps, with a default low-overlap threshold of 0.5.
+`ambiguous` is the union of the low-overlap and degeneracy flags. Compare shared
+keys across builds, and require compatible
+coordinates before comparing kets from different projection bases. Spectral
+agreement alone does not validate labels.
+
+Models returned by `build(baked)` also provide
+`model.labeling.accuracy.phases(key)`. Its `baking` and `evaluation` entries each
+hold a `LabelDiagnostic` or `nothing` when that phase contributed no diagnostic.
+The cumulative diagnostic remains in `model.labeling.diagnostics(key)`.
+An unchanged evaluation has `evaluation=nothing`. Adaptive rebuilds merge the
+selected input histories with their new ramp and discard the replaced parent's
+ramp. Each call starts from the captured defaults.
+
+The model display gives a cumulative ambiguity count and separate phase counts.
+An occupation can appear in both phase counts. Do not add them to compute the
+cumulative count. Ordinary direct builds and older stored results can omit the
+phase array, so use `hasproperty(model.labeling.accuracy, :phases)` when handling
+both. Rebuild source recipes to recover history missing from older results.
+
+See the [executable fresh/baked comparison](recipes_with_macros.md#Compare-label-diagnostics-across-builds)
+and [tracking semantics](../explanations/state_tracking.md) for context.
+
 ## [Dressed states](@id Dressed-states)
 
 Recipes label product states by tracking each node's new interaction ramp.

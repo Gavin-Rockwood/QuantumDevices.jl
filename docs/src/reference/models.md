@@ -29,11 +29,17 @@ add_interaction!
 ## Captured model definitions
 
 Start with the [direct constructor guide](../user_guide/recipes.md) or
-[Recipes with Macros](../user_guide/recipes_with_macros.md) for reusable factories.
+[Recipes with Macros](../user_guide/recipes_with_macros.md) for reusable definitions.
+`@model_recipe` produces a callable `RawRecipe <: Recipe`; binding its component
+roles produces a `PreparedRecipe`. `bake(device, prepared)` captures a
+`BakedRecipe`, and `build(baked)` produces a `NumericalModel`. Device-first calls
+return concrete recipes. Both explicit-return and ordered `@step` syntax support
+this lifecycle.
 
 ```@docs
 Recipe
-@recipe
+RawRecipe
+@model_recipe
 PreparedRecipe
 materialize_recipe
 derive
@@ -59,6 +65,13 @@ states
 stateindex
 state
 ```
+
+For tracked models, `model.labeling.diagnostics(key)` returns cumulative
+continuity diagnostics for an occupation tuple. Models from `build(baked)` also
+provide `model.labeling.accuracy.phases(key)` with `baking` and `evaluation`
+diagnostics. An absent phase is `nothing`. The phase counts can overlap.
+See [tracking diagnostics](../user_guide/tracking.md#Fresh-and-baked-model-diagnostics)
+and the [executable comparison](../user_guide/recipes_with_macros.md#Compare-label-diagnostics-across-builds).
 
 ## Hamiltonians and runtime inputs
 

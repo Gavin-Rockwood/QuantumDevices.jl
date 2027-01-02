@@ -68,6 +68,50 @@
     @test_throws ArgumentError roundtrip((;unsupported=()->0))
 end
 
+@testset "baked diagnostic phases retain portable keyed ownership" begin
+    QD = QuantumDevices
+    function roundtrip_phases(value)
+        writer = QD.RecordWriter()
+        record = QD._encode_record(value, writer, "phases")
+        reader = QD.RecordReader(writer.recipes, writer.arrays, Dict(), Set(), Dict(), Dict())
+        return QD._decode_record(record, reader, "phases")
+    end
+    device = QuantumDevice(:portable_label_phases)
+    q = add_component!(device, make_qubit(:q; frequency=4.))
+    frequency = q.variables["ν"]
+    recipe = Recipe(device, [q]; states=Dict(q=>0:1), free=(frequency,))
+    baked = bake(device, recipe)
+    reference = build(baked)
+    shifted = build(baked; parameters=Dict(frequency=>4.01))
+    legacy = build(device, recipe)
+    for model in (reference, shifted, legacy)
+        restored = roundtrip_phases(model)
+        @test restored.H == model.H
+        @test restored.labeling.keys == model.labeling.keys
+        @test collect(restored.labeling.diagnostics) == collect(model.labeling.diagnostics)
+        @test hasproperty(restored.labeling.accuracy, :phases) == hasproperty(model.labeling.accuracy, :phases)
+        if hasproperty(model.labeling.accuracy, :phases)
+            for key in model.labeling.keys
+                @test restored.labeling.accuracy.phases(key) == model.labeling.accuracy.phases(key)
+            end
+            # TrackedData selectors continue to refer to the restored owner's array.
+            view = roundtrip_phases(model.labeling.accuracy.phases)
+            @test getfield(view, :_storage) === getfield(view.tracking, :_accuracy).phases
+            @test collect(view) == collect(model.labeling.accuracy.phases)
+        end
+    end
+    reference_snapshot = roundtrip_phases(QD._gate_reference(shifted))
+    @test collect(reference_snapshot.tracking.accuracy.phases) == collect(shifted.labeling.accuracy.phases)
+    mktempdir() do root
+        bundle = QuantumDevice(:label_phase_bundle; metadata=(; model=shifted))
+        folder = save(bundle; path=root)
+        @test QD.YAML.load_file(joinpath(folder, "device.yaml"))["schema"] == 7
+        restored = load_device(folder).metadata.model
+        @test collect(restored.labeling.accuracy.phases) == collect(shifted.labeling.accuracy.phases)
+        @test all(restored.labeling.diagnostics(key) == shifted.labeling.diagnostics(key) for key in shifted.labeling.keys)
+    end
+end
+
 @testset "runtime recipe aliases retain portable named input records" begin
     QD = QuantumDevices
     d = QuantumDevice(:portable_runtime_aliases)

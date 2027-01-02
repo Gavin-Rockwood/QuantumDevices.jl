@@ -68,7 +68,7 @@ generating matrices. An unselected unary procedure without new interactions
 preserves its input construction coordinates. Consecutive symbolic steps defer
 diagonalization until their final formula reaches a numerical boundary. `states`
 selects upstream eigenvectors before the local procedure; `Recipe(symbolic;
-states=0:2)` selects the symbolic stage's output. `@recipe` provides ordered
+states=0:2)` selects the symbolic stage's output. `@model_recipe` provides ordered
 notation for these symbolic, retention and combination steps.
 
 `Recipe` is also the abstract supertype of all build definitions. `Leaf`, `Combine`,

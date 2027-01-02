@@ -1,3 +1,116 @@
+import SymbolicQuantumTheory
+
+@testset "baked ambiguity phase summaries" begin
+    device = QuantumDevice(:ambiguity_display)
+    a = add_component!(device, make_qubit(:a; frequency=4.))
+    b = add_component!(device, make_qubit(:b; frequency=5.))
+    model = build(device, Recipe(device, [a,b]))
+    source = model.eigensystem.tracking
+    clear = LabelDiagnostic(1., 0., false, false)
+    warning = LabelDiagnostic(.4, log(.4), true, false)
+    phases = [(baking=warning,evaluation=warning),
+        (baking=warning,evaluation=clear),
+        (baking=clear,evaluation=warning),
+        (baking=clear,evaluation=clear)]
+    diagnostics = [warning, warning, warning, clear]
+    function phase_model(rows, diagnostics=diagnostics)
+        accuracy = merge(getfield(source, :_accuracy), (; phases=rows))
+        tracking = TrackingResult(source.keys, source.saved_steps, source.total_steps,
+            getfield(source,:_states), getfield(source,:_other), getfield(source,:_indices),
+            accuracy, diagnostics)
+        eigensystem = QuantumDevices.DressedStates(tracking, model.eigensystem.components)
+        return NumericalModel(model.recipe, model.H, eigensystem, model.owners)
+    end
+    split = phase_model(phases)
+    plain(x) = repr(MIME"text/plain"(), x; context=:displaysize=>(100,160))
+    output = plain(split)
+    @test occursin("4 labels, 3 ambiguous", output)
+    @test occursin("baking 2 · evaluation 2 (counts may overlap)", output)
+    @test QuantumDevices.phase_counts(split.labeling) == (baking=2,evaluation=2)
+    @test output == plain(split)
+    @test phases[1].baking === warning
+    @test !occursin("ambiguity by phase", sprint(show, split))
+    @test !occursin("ambiguity by phase", plain(model))
+    @test isnothing(QuantumDevices.phase_counts(model.labeling))
+    cached = phase_model([(baking=row.baking,evaluation=nothing) for row in phases])
+    @test occursin("baking 2 · evaluation absent", plain(cached))
+    @test QuantumDevices.phase_counts(cached.labeling) == (baking=2,evaluation=nothing)
+    no_warnings = phase_model(fill((baking=clear,evaluation=clear),4), fill(clear,4))
+    @test occursin("baking 0 · evaluation 0", plain(no_warnings))
+    untracked = build(device, Recipe(device,[a,b]; dressing=false))
+    @test isnothing(QuantumDevices.phase_counts(untracked.eigensystem.tracking))
+    @test occursin("labeling: unavailable", plain(untracked))
+    @test !occursin("ambiguity by phase", plain(untracked))
+end
+
+const baked_display_procedure = SymbolicQuantumTheory.@procedure (mode,) begin
+    @step expand
+end
+
+@testset "baked recipe summaries and projection references" begin
+    calls = Ref(0)
+    device = QuantumDevice(:baked_display)
+    zeta, alpha = Symbolics.variable(:zeta), Symbolics.variable(:alpha)
+    function counted_component(name, variable, value)
+        generators = Dict(OperatorRef(name,:z)=>(dim -> (calls[] += 1; QT.sigmaz())))
+        return Component(name, (frequency=variable,), Dict(variable=>value), generators,
+            variable*op(name,:z), "custom", nothing, (;); dimension=2)
+    end
+    left = add_component!(device, counted_component(:zleft, zeta, 1.2))
+    right = add_component!(device, counted_component(:aright, alpha, 2.3))
+    left_recipe = Recipe(device,[left];states=Dict(left=>0:1),free=(zeta,),at=(zeta=>1.1,))
+    right_recipe = Recipe(device,[right];states=Dict(right=>0:1),free=(alpha,))
+    combined = Recipe((zleft=left_recipe,aright=right_recipe))
+    baked = bake(device, combined; parameters=Dict(zeta=>1.4,alpha=>2.5))
+    reference_calls = calls[]
+    plain(x; width=80) = repr(MIME"text/plain"(),x; context=:displaysize=>(100,width))
+    expected = "BakedRecipe(components=[zleft, aright], dimension=4, free=[alpha, zeta])"
+    @test sprint(show,baked) == expected
+    @test sprint(print,baked) == expected
+    @test repr(baked) == expected
+    @test summary(baked) == expected
+    @test repr(MIME"text/plain"(),baked; context=:compact=>true) == expected
+    output = plain(baked)
+    @test occursin("Free parameter defaults: alpha = 2.5, zeta = 1.4",output)
+    @test occursin("target · combine (2 × 2 → 4)",output)
+    @test occursin("├── zleft · retain 0:1 (2 → 2) · fixed: zeta = 1.1",output)
+    @test occursin("└── aright · retain 0:1 (2 → 2) · fixed: alpha = 2.5",output)
+    @test length(split(output,'\n')) == 8
+    @test !occursin("BakedBranch",output)
+    @test !occursin("NumericalEvaluator",output)
+    @test !occursin("QuantumObject",output)
+    @test occursin("[baked]",output)
+    narrow = plain(baked; width=38)
+    @test all(textwidth(line)<=38 for line in split(narrow,'\n'))
+    @test output == plain(baked)
+    @test baked.parameters[zeta] == 1.4
+    @test baked.branch.children[1].frame.models[1].parameters[zeta] == 1.1
+    @test calls[] == reference_calls
+
+    adaptive = bake(device, Recipe(combined; states=0:1))
+    @test occursin("target · retain 0:1 (4 → 2) · adaptive: alpha, zeta",plain(adaptive))
+    @test occursin("[adaptive]",plain(adaptive))
+    @test occursin("└── upstream · combine",plain(adaptive))
+    fixed = bake(device, Recipe(combined; states=0:1,free=(zeta,alpha),at=(alpha=>2.7,)))
+    @test occursin("target · retain 0:1 (4 → 2) · fixed: alpha = 2.7, zeta = 1.2",plain(fixed))
+    @test !occursin("adaptive:",plain(fixed))
+    local_retain = bake(device, Recipe(device,[left];states=Dict(left=>[0]),free=(zeta,)))
+    @test occursin("target · retain [0] (2 → 1) · fixed: zeta = 1.2",plain(local_retain))
+
+    leaf = bake(device, Leaf(component=:zleft))
+    @test occursin("free=[]",repr(leaf))
+    @test occursin("Free parameter defaults: none",plain(leaf))
+    @test occursin("target · zleft (2)",plain(leaf))
+    no_free = bake(device, Recipe(device,[left]; states=Dict(left=>[0])))
+    @test occursin("dimension: 1",plain(no_free))
+    @test !occursin("fixed:",plain(no_free))
+    symbolic = bake(device, Recipe(combined,baked_display_procedure; systems=(:zleft,)))
+    symbolic_calls = calls[]
+    @test occursin("target · derive (4 → 4)",plain(symbolic))
+    @test occursin("fixed:",plain(symbolic))
+    @test calls[] == symbolic_calls
+end
+
 @testset "mathematics displays" begin
     p=Symbolics.variable(:q1_flux)
     x,y,z=op(:q1,:charge),op(:q2,:charge),op(:q3,:charge)

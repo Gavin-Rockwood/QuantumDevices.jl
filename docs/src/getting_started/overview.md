@@ -40,6 +40,9 @@ explicitly when using its operators or kets.
 | --- | --- |
 | `QuantumDevice` | Physical components and editable registries of definitions |
 | `Recipe` | Definition of the model construction and retained states |
+| `RawRecipe` | Reusable callable recipe declared with `@model_recipe` |
+| `PreparedRecipe` | Recipe with physical component roles and keyword values bound |
+| `BakedRecipe` | Captured model construction with reusable projection frames |
 | `NumericalModel` | Built numerical Hamiltonian, operators and states |
 | `GateRecipe` | Physical controls and driven terms applied to a model definition |
 | `PreparedGate` | Captured numerical reference model, controls and parameter values |
